@@ -1,0 +1,2712 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LYX 黑洞地址转入监控 · BSC</title>
+<style>
+  :root {
+    --bg: #070b11;
+    --panel: #101925;
+    --line: #1b2a3d;
+    --line-2: #24364d;
+    --text: #e8eef6;
+    --muted: #8a9bb0;
+    --dim: #64758b;
+    --accent: #f0b90b;
+    --accent-2: #ffd75e;
+    --green: #35d07f;
+    --red: #ff6b6b;
+    --blue: #64b5ff;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    min-height: 100vh;
+    background:
+      radial-gradient(1000px 500px at 85% -10%, rgba(240,185,11,.10), transparent 60%),
+      radial-gradient(800px 400px at 5% 0%, rgba(52,120,200,.08), transparent 55%),
+      var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    font-size: 14px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: var(--blue); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  code { font-family: var(--mono); }
+  .wrap { width: min(1240px, 100% - 32px); margin: 0 auto; padding: 28px 0 48px; }
+
+  .topbar { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; margin-bottom: 22px; flex-wrap: wrap; }
+  .eyebrow { font-size: 11px; letter-spacing: .16em; color: var(--accent); font-weight: 700; margin-bottom: 6px; }
+  h1 { font-size: clamp(22px, 2.6vw, 30px); margin: 0 0 8px; letter-spacing: -.02em; }
+  .token-line { color: var(--muted); font-size: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .token-line code { color: #c6d4e5; background: rgba(255,255,255,.04); padding: 2px 6px; border-radius: 6px; }
+  .dot { color: var(--dim); }
+  .clockbox { min-width: 236px; background: linear-gradient(180deg, rgba(21,32,48,.92), rgba(12,19,30,.92)); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; box-shadow: 0 10px 30px rgba(0,0,0,.25); }
+  .clock-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+  .clock-head .btn { padding: 4px 9px; font-size: 11px; border-radius: 7px; white-space: nowrap; }
+  .clock-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+  .clock-time { font-family: var(--mono); font-size: 28px; line-height: 1.1; font-weight: 700; letter-spacing: .04em; color: #fff; }
+  .clock-date { color: var(--muted); font-size: 12px; margin-bottom: 10px; }
+  .round-row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding-top: 8px; border-top: 1px dashed var(--line-2); font-size: 12px; color: var(--muted); }
+  .round-row + .round-row { margin-top: 2px; padding-top: 4px; border-top: 0; }
+  .round-row b { font-family: var(--mono); color: var(--accent); font-size: 13px; }
+
+  .stats { display: grid; grid-template-columns: 1.35fr .8fr .8fr 1.35fr; gap: 12px; margin-bottom: 22px; }
+  .stat { background: linear-gradient(180deg, rgba(17,26,39,.95), rgba(12,19,30,.95)); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; min-width: 0; }
+  .stat.hero { border-color: rgba(240,185,11,.35); background: linear-gradient(180deg, rgba(240,185,11,.10), rgba(12,19,30,.95) 55%); }
+  .stat-label { color: var(--muted); font-size: 12px; margin-bottom: 4px; }
+  .stat-value { font-size: 26px; font-weight: 750; letter-spacing: -.02em; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .stat.hero .stat-value { color: var(--accent-2); }
+  .stat-value .unit { font-size: 12px; font-weight: 600; color: var(--muted); margin-left: 5px; letter-spacing: 0; }
+  .stat-value.small { font-size: 16px; font-weight: 650; line-height: 1.5; white-space: normal; }
+  .stat-value.small::before { content: "●"; font-size: 11px; margin-right: 6px; vertical-align: 1px; color: var(--dim); }
+  .stat-value.live::before { color: var(--green); }
+  .stat-value.pending::before { color: var(--accent); }
+  .stat-value.err::before { color: var(--red); }
+  .stat-value.err { color: #ffb3b3; }
+  .stat-sub { color: var(--muted); font-size: 11px; margin-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .section-title { display: flex; align-items: baseline; gap: 10px; margin: 4px 2px 10px; }
+  .section-title h2 { font-size: 15px; margin: 0; }
+  .section-title .muted { font-size: 11px; }
+  .cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 22px; }
+  .card { position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; overflow: hidden; min-width: 0; }
+  .card::after { content: ""; position: absolute; right: -30px; top: -30px; width: 90px; height: 90px; border-radius: 50%; background: radial-gradient(circle, rgba(240,185,11,.14), transparent 70%); pointer-events: none; }
+  .card-head { display: flex; align-items: center; gap: 8px; margin-bottom: 9px; min-width: 0; }
+  .tag { flex: none; font-size: 10px; font-weight: 700; color: var(--accent); background: rgba(240,185,11,.12); border: 1px solid rgba(240,185,11,.25); padding: 1px 6px; border-radius: 999px; letter-spacing: .04em; }
+  .addr { font-family: var(--mono); font-size: 11px; color: #b9c9dc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .card-value { display: flex; align-items: baseline; gap: 5px; font-weight: 750; font-size: 24px; letter-spacing: -.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .card-amount { overflow: hidden; text-overflow: ellipsis; }
+  .card-value .unit { font-size: 11px; color: var(--muted); font-weight: 600; letter-spacing: 0; }
+  .card-kicker { color: var(--accent-2); font-size: 10px; font-weight: 700; letter-spacing: .03em; margin-bottom: 2px; }
+  .card-breakdown { color: var(--text); font-size: 15px; font-weight: 600; margin-top: 5px; line-height: 1.45; }
+  .card-meta { display: flex; justify-content: space-between; gap: 10px; color: var(--muted); font-size: 11px; margin-top: 6px; }
+  .card-meta span:last-child { font-family: var(--mono); }
+
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; margin-bottom: 16px; }
+  .panel-head { display: flex; justify-content: space-between; align-items: center; gap: 14px; padding: 13px 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  .panel-title { display: flex; align-items: center; gap: 8px; }
+  .panel-title h2 { margin: 0; font-size: 15px; }
+  .pill { font-family: var(--mono); font-size: 11px; color: var(--accent); background: rgba(240,185,11,.12); border: 1px solid rgba(240,185,11,.25); padding: 1px 7px; border-radius: 999px; }
+  .panel-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .muted { color: var(--muted); }
+  .muted.err { color: var(--red); }
+  #lastUpdate { font-size: 11px; }
+  .btn { appearance: none; border: 1px solid var(--line-2); background: #162233; color: #d7e3f1; font: inherit; font-size: 12px; padding: 6px 12px; border-radius: 8px; cursor: pointer; transition: .15s ease; }
+  .btn:hover { border-color: #38506d; background: #1a2940; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #1a1402; font-weight: 700; }
+  .btn.primary:hover { background: var(--accent-2); border-color: var(--accent-2); }
+  .btn.signal { border-color: rgba(240,185,11,.35); color: #dbe7f5; }
+  .btn.signal.watch { background: rgba(240,185,11,.13); border-color: var(--accent); color: var(--accent-2); }
+  .btn.signal.ev { background: var(--green); border-color: var(--green); color: #04120a; font-weight: 800; animation: signalPulse 1.8s ease-out infinite; }
+  .btn.signal.err { border-color: rgba(255,107,107,.55); color: #ffb3b3; }
+  .btn.signal.skip { background: rgba(255,107,107,.12); border-color: rgba(255,107,107,.55); color: #ffb3b3; }
+  @keyframes signalPulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(53,208,127,0); }
+    50% { box-shadow: 0 0 0 6px rgba(53,208,127,.18); }
+  }
+  .signal-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; background: rgba(17,26,39,.72); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 14px; margin-bottom: 16px; }
+  .signal-summary { flex: 1 1 420px; min-width: 0; color: var(--muted); font-size: 12px; line-height: 1.55; word-break: break-word; }
+  .signal-summary b { color: var(--text); }
+  .signal-x { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11px; white-space: nowrap; }
+  .signal-x input { width: 78px; background: #0a111a; color: #fff; border: 1px solid var(--line-2); border-radius: 7px; padding: 5px 7px; font-family: var(--mono); font-size: 12px; outline: none; }
+  .signal-x input:focus { border-color: #3a5678; }
+  .signal-details { margin: 0 0 16px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+  .signal-details summary { cursor: pointer; padding: 10px 14px; font-size: 12px; color: #c9d7e7; list-style: none; display: flex; align-items: center; gap: 8px; }
+  .signal-details summary::-webkit-details-marker { display: none; }
+  .signal-details summary::before { content: "▸"; color: var(--accent); font-size: 11px; }
+  .signal-details[open] summary::before { content: "▾"; }
+  .signal-detail { padding: 10px 14px 12px; border-top: 1px solid var(--line); color: #cbd8e8; font-family: var(--mono); font-size: 12px; line-height: 1.8; white-space: pre-line; word-break: break-word; }
+  .paper-summary { padding: 12px 16px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 12px; line-height: 1.7; }
+  .paper-summary b { color: var(--text); }
+  .paper-toggle { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11px; cursor: pointer; user-select: none; }
+  .paper-toggle input { accent-color: var(--green); }
+  .paper-note { padding: 10px 16px 12px; color: var(--dim); font-size: 11px; line-height: 1.7; border-top: 1px solid var(--line); }
+  .paper-table td.win { color: var(--green); font-weight: 800; }
+  .paper-table td.loss { color: var(--red); font-weight: 800; }
+  .paper-table td.skip { color: var(--dim); }
+  .paper-table td.pending { color: var(--accent); }
+  .paper-table td.draw { color: var(--blue); font-weight: 700; }
+  .table-wrap { max-height: 520px; overflow: auto; }
+  .history-wrap { max-height: 420px; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  thead th { position: sticky; top: 0; z-index: 1; background: #0e1622; color: var(--muted); text-align: left; font-weight: 600; font-size: 11px; letter-spacing: .03em; padding: 9px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  tbody td { padding: 8px 12px; border-bottom: 1px solid rgba(27,42,61,.65); white-space: nowrap; }
+  tbody tr:hover { background: rgba(100,181,255,.05); }
+  tbody tr:last-child td { border-bottom: 0; }
+  .mono { font-family: var(--mono); }
+  .num { text-align: right; }
+  .strong { color: var(--accent-2); font-weight: 700; }
+  .history-table td.killed { color: var(--red); font-weight: 800; }
+  .legend-killed { color: var(--red); font-size: 11px; white-space: nowrap; }
+  .addr-to { color: #ffd75e; }
+  .tx-link { color: var(--blue); }
+  .empty { padding: 34px 16px; text-align: center; color: var(--dim); font-size: 12px; }
+  .hidden { display: none !important; }
+
+  .modal-backdrop { position: fixed; inset: 0; z-index: 100; background: rgba(2,6,12,.74); backdrop-filter: blur(4px); display: flex; align-items: center; justify-content: center; padding: 20px; }
+  .modal-card { width: min(480px, 100%); max-height: calc(100vh - 40px); overflow: auto; background: linear-gradient(180deg, #121f30, #0c1521); border: 1px solid var(--line-2); border-radius: 16px; box-shadow: 0 24px 80px rgba(0,0,0,.55); }
+  .modal-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 18px 12px; border-bottom: 1px solid var(--line); }
+  .modal-head h2 { margin: 0; font-size: 16px; }
+  .modal-close { appearance: none; border: 0; background: transparent; color: var(--muted); font-size: 22px; line-height: 1; cursor: pointer; padding: 2px 7px; border-radius: 6px; }
+  .modal-close:hover { color: #fff; background: rgba(255,255,255,.06); }
+  .modal-body { padding: 16px 18px 18px; }
+  .input-row { display: flex; align-items: center; gap: 8px; }
+  .input-row input[type="number"] { flex: 1; min-width: 0; background: #0a111a; color: #fff; border: 1px solid var(--line-2); border-radius: 9px; padding: 10px 12px; font-family: var(--mono); font-size: 18px; outline: none; }
+  .input-row input[type="number"]:focus { border-color: #3a5678; }
+  .input-row .unit { color: var(--muted); font-size: 12px; }
+  .check-row { display: flex; align-items: center; gap: 8px; margin-top: 14px; color: #c6d4e5; font-size: 13px; cursor: pointer; }
+  .notify-perm { margin-top: 14px; padding: 10px 12px; background: rgba(255,255,255,.03); border: 1px solid var(--line); border-radius: 9px; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .notify-perm span { font-size: 12px; color: var(--muted); }
+  .alert-badge { display: inline-block; color: var(--accent); background: rgba(240,185,11,.12); border: 1px solid rgba(240,185,11,.25); border-radius: 999px; padding: 2px 8px; font-size: 11px; margin-bottom: 10px; }
+  .alert-detail { white-space: pre-line; color: #dbe7f5; font-size: 13px; line-height: 1.85; margin: 10px 0 6px; }
+
+  details.settings summary { cursor: pointer; padding: 13px 16px; font-weight: 600; font-size: 13px; color: #c9d7e7; list-style: none; display: flex; align-items: center; gap: 8px; }
+  details.settings summary::-webkit-details-marker { display: none; }
+  details.settings summary::before { content: "▸"; color: var(--accent); font-size: 11px; }
+  details.settings[open] summary::before { content: "▾"; }
+  .settings-body { padding: 4px 16px 16px; border-top: 1px solid var(--line); }
+  .note-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 18px; margin: 12px 0 14px; }
+  .note-grid > div { display: flex; gap: 10px; align-items: baseline; min-width: 0; font-size: 12px; }
+  .note-grid .k { flex: none; color: var(--muted); width: 62px; }
+  .note-grid code { color: #c6d4e5; word-break: break-all; }
+  .lbl { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+  textarea { width: 100%; background: #0a111a; color: #d6e2f0; border: 1px solid var(--line-2); border-radius: 9px; padding: 10px 12px; font-family: var(--mono); font-size: 12px; line-height: 1.6; resize: vertical; outline: none; }
+  textarea:focus { border-color: #3a5678; }
+  .btn-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 10px 0 4px; }
+  .hint { font-size: 11px; color: var(--dim); line-height: 1.65; }
+  .hint.ok { color: var(--green); }
+  .hint.err { color: var(--red); }
+  .foot { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; color: var(--dim); font-size: 11px; padding: 10px 0 0; }
+
+  @media (max-width: 980px) {
+    .stats { grid-template-columns: 1fr 1fr; }
+    .cards { grid-template-columns: 1fr 1fr; }
+  }
+  @media (max-width: 600px) {
+    .wrap { width: min(100% - 20px, 1240px); padding-top: 16px; }
+    .stats, .cards, .note-grid { grid-template-columns: 1fr; }
+    .clockbox { width: 100%; }
+    .stat-value { font-size: 22px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="topbar">
+    <div class="brand">
+      <div class="eyebrow">BNB SMART CHAIN · CHAIN ID 56</div>
+      <h1>LYX 黑洞地址转入监控</h1>
+      <div class="token-line">
+        Token <a id="tokenLink" target="_blank" rel="noopener"><code id="tokenAddr"></code></a>
+        <span class="dot">·</span>
+        <span id="tokenMeta"></span>
+      </div>
+    </div>
+    <div class="clockbox">
+      <div class="clock-head">
+        <div class="clock-time" id="bjClock">--:--:--</div>
+        <div class="clock-actions">
+          <button class="btn signal" id="betSignalBtn" type="button" title="当前局下注参考算法">下注参考：等待数据</button>
+          <button class="btn primary" id="enableSoundBtn" type="button" title="浏览器要求一次点击后才能自动播放提示音">启用提示音</button>
+          <button class="btn" id="alertSettingsBtn" type="button" title="转入提醒设置">设置</button>
+        </div>
+      </div>
+      <div class="clock-date" id="bjDate">--</div>
+      <div class="round-row"><span>当前局</span><b id="roundLabel">--</b></div>
+      <div class="round-row"><span>距下一局</span><b id="countdown">--:--</b></div>
+    </div>
+  </header>
+
+  <section class="stats">
+    <div class="stat hero">
+      <div class="stat-label">本局外部转入总量</div>
+      <div class="stat-value"><span id="totalAmount">0</span><span class="unit">LYX</span></div>
+      <div class="stat-sub" id="totalExact">本局暂无转入</div>
+    </div>
+    <div class="stat">
+      <div class="stat-label">本局外部转入笔数</div>
+      <div class="stat-value" id="totalCount">0</div>
+      <div class="stat-sub">外部地址 → 黑洞；已剔除结算分账</div>
+    </div>
+    <div class="stat">
+      <div class="stat-label">外部触发地址</div>
+      <div class="stat-value"><span id="activeCount">0</span><span class="unit">/ 4</span></div>
+      <div class="stat-sub">0x…0001 — 0x…0004</div>
+    </div>
+    <div class="stat">
+      <div class="stat-label">数据源</div>
+      <div class="stat-value small pending" id="statusText">初始化…</div>
+      <div class="stat-sub" id="statusSub">正在读取当前局日志</div>
+    </div>
+  </section>
+
+  <div class="section-title">
+    <h2>按地址汇总</h2>
+    <span class="muted">本局外部转入；下方标注开局陪跑利润（上局分账）；数据源：BSC Transfer 日志</span>
+  </div>
+  <section class="cards" id="cards"></section>
+
+  <div class="signal-bar">
+    <div class="signal-summary" id="signalSummary">正在读取当前局链上大逃杀轮次（roomRealTotals + companionAmount）…</div>
+    <label class="signal-x" for="betSizeInput">每房下注 x
+      <input id="betSizeInput" type="number" min="0.000001" step="0.000001" value="1" inputmode="decimal" autocomplete="off">
+      <span>LYX</span>
+    </label>
+  </div>
+  <details class="signal-details" id="signalDetails" open>
+    <summary>参考算法与临界值（当前轮次链上数据）</summary>
+    <div class="signal-detail" id="signalDetail">正在读取…</div>
+  </details>
+
+  <section class="panel">
+    <div class="panel-head">
+      <div class="panel-title">
+        <h2>本局外部转入明细</h2>
+        <span class="pill" id="rowCount">0</span>
+      </div>
+      <div class="panel-tools">
+        <span class="muted" id="lastUpdate">等待首次更新</span>
+        <button class="btn" id="refreshBtn" type="button">立即刷新</button>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table id="txTable">
+        <thead>
+          <tr>
+            <th>时间（北京时间）</th>
+            <th>流入地址</th>
+            <th>转出地址</th>
+            <th class="num">数量（LYX）</th>
+            <th>区块</th>
+            <th>交易哈希</th>
+          </tr>
+        </thead>
+        <tbody id="txBody"></tbody>
+      </table>
+    </div>
+    <div class="empty" id="emptyState">本局暂时没有转入记录</div>
+  </section>
+
+  <section class="panel" id="historyPanel">
+    <div class="panel-head">
+      <div class="panel-title">
+        <h2>每局历史记录</h2>
+        <span class="pill" id="historyCount">0 局</span>
+      </div>
+      <div class="panel-tools">
+        <span class="legend-killed" title="新局开局同一交易向 3 个地址等额转入，未收到的一址为上一局被杀地址">红色 = 被杀地址</span>
+        <span class="muted" id="historyStatus">加载中…</span>
+      </div>
+    </div>
+    <div class="table-wrap history-wrap">
+      <table id="historyTable" class="history-table">
+        <thead>
+          <tr>
+            <th>局时间（北京时间）</th>
+            <th class="num" title="0x0000000000000000000000000000000000000001">0x…0001</th>
+            <th class="num" title="0x0000000000000000000000000000000000000002">0x…0002</th>
+            <th class="num" title="0x0000000000000000000000000000000000000003">0x…0003</th>
+            <th class="num" title="0x0000000000000000000000000000000000000004">0x…0004</th>
+            <th class="num">合计（LYX）</th>
+            <th class="num">笔数</th>
+          </tr>
+        </thead>
+        <tbody id="historyBody"></tbody>
+      </table>
+    </div>
+    <div class="empty" id="historyEmpty">暂无已完成局的历史记录</div>
+  </section>
+
+  <section class="panel" id="paperPanel">
+    <div class="panel-head">
+      <div class="panel-title">
+        <h2>模拟下注历史</h2>
+        <span class="pill" id="paperCount">0 局</span>
+      </div>
+      <div class="panel-tools">
+        <label class="paper-toggle" for="autoPaperEnabled" title="自动按参考算法在合约轮次最后 10 秒判断；只记录模拟结果，不发送交易">
+          <input id="autoPaperEnabled" type="checkbox" checked> 自动模拟
+        </label>
+        <span class="muted" id="paperStatus">加载中…</span>
+      </div>
+    </div>
+    <div class="paper-summary" id="paperSummary">正在加载模拟下注历史…</div>
+    <div class="table-wrap history-wrap">
+      <table id="paperTable" class="history-table paper-table" style="display:none">
+        <thead>
+          <tr>
+            <th>合约轮次</th>
+            <th>局时间（北京时间）</th>
+            <th>决策</th>
+            <th class="num">每房 x</th>
+            <th>结果</th>
+            <th>被杀房</th>
+            <th class="num">净收益（LYX）</th>
+            <th class="num">当时 E（LYX）</th>
+          </tr>
+        </thead>
+        <tbody id="paperBody"></tbody>
+      </table>
+    </div>
+    <div class="empty" id="paperEmpty">暂无模拟记录；每个合约轮次进入最后 10 秒时自动判断，E&gt;0 则模拟四房等额下注，否则跳过。</div>
+    <div class="paper-note">
+      自动模拟使用只读 BattleRoyaleStore.roundOf(roundId)，不广播交易。E&gt;0 才记为“下注”，否则记为“跳过”；胜率 = 胜 /（胜 + 负），不把跳过和待结算局计入。合约最后 10 秒的真实现货下注会滚入下一局，这里记录的是该局最终 A、C 的纸面结果。
+    </div>
+  </section>
+
+  <details class="panel settings">
+    <summary>数据源与说明</summary>
+    <div class="settings-body">
+      <div class="note-grid">
+        <div><span class="k">监控代币</span><code id="cfgToken"></code></div>
+        <div><span class="k">监控地址</span><code>0x0000000000000000000000000000000000000001 — …0004</code></div>
+        <div><span class="k">数据接口</span><code>eth_getLogs：Transfer topic + topic2 地址过滤</code></div>
+        <div><span class="k">刷新策略</span><code>3 秒轮询最新块；北京时间整点起每 5 分钟开局；历史局自动归档</code></div>
+        <div><span class="k">下注参考</span><code>BattleRoyaleStore.roundOf(currentRoundId)：roomRealTotals + companionAmount</code></div>
+      </div>
+      <label class="lbl" for="rpcInput">BSC 公共 RPC（每行一个，按顺序故障切换）</label>
+      <textarea id="rpcInput" rows="5" spellcheck="false"></textarea>
+      <div class="btn-row">
+        <button class="btn primary" id="applyRpc" type="button">应用数据源</button>
+        <button class="btn" id="resetRpc" type="button">恢复默认</button>
+        <span class="hint" id="rpcHint"></span>
+      </div>
+      <p class="hint">
+        区间按各节点限制自动分片：publicnode 5000 块 / dRPC 100 块 / 1RPC 50 块。日志自带区块时间戳时直接使用，缺失时回退到
+        eth_getBlockByNumber 补读。实时明细只显示当前局（5 分钟），跨局自动清空重扫；每局结束后按区块时间戳归档四个地址的最终外部转入量，
+         首次打开自动补齐最近 10 局（50 分钟），后续每局自动写入浏览器本地存储，只保留最近 10 局。<b>口径：</b>顶部总量/笔数、外部明细与历史表只统计“外部地址 → 黑洞”的 Transfer，已剔除官方黑洞 → 房间的陪跑利润/结算分账；四地址卡片的大号数字同样只为本局外部转入，下方另标注开局收到的上一局陪跑利润（不加入主数字），数据源均为 BSC Transfer 日志（eth_getLogs）。两者均不是官方播报的“房内/幸存房/奖池”结算口径（官方“房内/幸存房”含陪跑本金与利润分配；白名单储备注入若存在仍计为外部转入，但不计入链上 roomRealTotals）。官方播报局号 = 合约 roundId + 1，页面按时间窗口显示。新局开局若出现同一交易向 3 个监控地址等额转入，未收到的一址记为上一局被杀地址，历史表对应数量标红。RPC 需为 BSC 主网（chainId 56）。
+      </p>
+    </div>
+  </details>
+
+  <div class="modal-backdrop hidden" id="alertSettingsModal" role="dialog" aria-modal="true" aria-labelledby="alertSettingsTitle">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 id="alertSettingsTitle">转入提醒设置</h2>
+        <button class="modal-close" id="alertSettingsClose" type="button" aria-label="关闭设置">×</button>
+      </div>
+      <div class="modal-body">
+        <label class="lbl" for="alertThreshold">每个地址本局外部转入达到（LYX）</label>
+        <div class="input-row">
+          <input id="alertThreshold" type="number" min="0.000001" step="0.000001" value="150" inputmode="decimal" autocomplete="off">
+          <span class="unit">LYX</span>
+        </div>
+        <p class="hint">4 个监测地址在本局的外部转入量都达到该数值时，循环播放提示音并弹出浏览器原生提醒窗口；确认弹窗后声音停止。阈值只统计外部地址转入，不含陪跑利润。达到数值即触发，不依赖标签页是否在前台，当前页面打开时也会提醒。浏览器要求页面先有一次点击才能自动播放声音，如果右上角显示“启用提示音”，点一次即可；之后每局自动提醒都会响。原生弹窗不需要通知权限；如已开启系统通知也会同步发送。每个局次在同一阈值下只提醒一次。</p>
+        <label class="check-row">
+          <input type="checkbox" id="alertSound" checked>
+          <span>提醒时循环播放声音，确认弹窗后停止</span>
+        </label>
+        <div class="notify-perm">
+          <span id="notifyPermText">系统通知（可选）：检查中…</span>
+          <button class="btn" id="requestNotifyBtn" type="button">开启浏览器通知</button>
+        </div>
+        <div class="btn-row">
+          <button class="btn primary" id="saveAlertSettings" type="button">保存并关闭</button>
+          <button class="btn" id="testAlertBtn" type="button">测试提醒</button>
+          <span class="hint" id="alertSettingsHint"></span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <footer class="foot">
+    <span>数据每 <span id="pollLabel">3</span> 秒自动刷新</span>
+    <span>·</span>
+    <span>当前局 <span id="footRound">--</span></span>
+    <span>·</span>
+    <span>北京时间 UTC+8</span>
+  </footer>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  const CONFIG = {
+    chainId: 56,
+    chainName: 'BNB Smart Chain',
+    token: '0xaa4de3b6196ea6d1b5c4ed3980ed908888888888',
+    tokenSymbol: 'LYX',
+    tokenName: 'LYX Ecosystem',
+    decimals: 18,
+    burns: [
+      '0x0000000000000000000000000000000000000001',
+      '0x0000000000000000000000000000000000000002',
+      '0x0000000000000000000000000000000000000003',
+      '0x0000000000000000000000000000000000000004'
+    ],
+    officialBlackholes: [
+      '0x0000000000000000000000000000000000000001',
+      '0x0000000000000000000000000000000000000002',
+      '0x0000000000000000000000000000000000000003',
+      '0x0000000000000000000000000000000000000004',
+      '0x0000000000000000000000000000000000000008',
+      '0x0000000000000000000000000000000000000018',
+      '0x0000000000000000000000000000000000000888',
+      '0x000000000000000000000000000000000000dead',
+      '0x0000000000000000000000000000000000000099',
+      '0x0000000000000000000000000000000000000058'
+    ],
+    transferTopic: '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef',
+    battleStore: '0x1375c85f199eb32908b4848fac504bbb1e42fcc3',
+    betCutoffMs: 10000,
+    roundMs: 5 * 60 * 1000,
+    pollMs: 3000,
+    historyBackfillRounds: 10,
+    historyMax: 10,
+    paperHistoryMax: 50,
+    alertDefaultThreshold: '150',
+    killValueTolerance: 1000000n, // wei; 1e-12 LYX，容忍分账取整产生的 dust 差额
+    reorgOverlap: 120,
+    requestTimeoutMs: 9000,
+    beijingOffsetMs: 8 * 60 * 60 * 1000,
+    maxRows: 500,
+    explorer: {
+      tx: 'https://bscscan.com/tx/',
+      address: 'https://bscscan.com/address/',
+      token: 'https://bscscan.com/token/'
+    },
+    defaultEndpoints: [
+      { url: 'https://bsc-rpc.publicnode.com', maxRange: 5000 },
+      { url: 'https://bsc.publicnode.com', maxRange: 5000 },
+      { url: 'https://bsc.drpc.org', maxRange: 100 },
+      { url: 'https://1rpc.io/bnb', maxRange: 50 }
+    ]
+  };
+  CONFIG.burnSet = new Set(CONFIG.burns.map(a => a.toLowerCase()));
+  CONFIG.burnTopics = CONFIG.burns.map(a => '0x' + '0'.repeat(24) + a.slice(2).toLowerCase());
+  CONFIG.burnIndex = new Map(CONFIG.burns.map((a, i) => [a, i]));
+  CONFIG.blackholeSet = new Set(CONFIG.officialBlackholes.map(a => a.toLowerCase()));
+  function isExternalInflow(entry) {
+    return entry && !CONFIG.blackholeSet.has(String(entry.from).toLowerCase());
+  }
+
+  const RPC_STORAGE_KEY = 'lyxBurnRpcEndpoints';
+  const HISTORY_STORAGE_KEY = 'lyxBurnRoundHistoryV2';
+  const ALERT_SETTINGS_KEY = 'lyxBurnAlertSettingsV1';
+  const ALERT_NOTIFIED_KEY = 'lyxBurnAlertLastNotifiedV1';
+  const PAPER_STORAGE_KEY = 'lyxBurnPaperBetsV1';
+  const PAPER_AUTO_KEY = 'lyxBurnPaperAutoV1';
+  const BATTLE_ROUND_ID_SELECTOR = '0x9cbe5efd';
+  const BATTLE_ROUND_OF_SELECTOR = '0xc7c38091';
+
+  const $ = id => document.getElementById(id);
+  const pad2 = n => String(n).padStart(2, '0');
+
+  // ---------- 北京时间 / 局次 ----------
+  function roundBounds(now) {
+    const start = Math.floor(now / CONFIG.roundMs) * CONFIG.roundMs;
+    return { start, end: start + CONFIG.roundMs };
+  }
+  function bjParts(ms) {
+    const d = new Date(ms + CONFIG.beijingOffsetMs);
+    return {
+      y: d.getUTCFullYear(),
+      mo: d.getUTCMonth() + 1,
+      d: d.getUTCDate(),
+      h: d.getUTCHours(),
+      mi: d.getUTCMinutes(),
+      s: d.getUTCSeconds()
+    };
+  }
+  function fmtBJTime(ms) {
+    const p = bjParts(ms);
+    return pad2(p.h) + ':' + pad2(p.mi) + ':' + pad2(p.s);
+  }
+  function fmtRoundHM(ms) {
+    const p = bjParts(ms);
+    return pad2(p.h) + ':' + pad2(p.mi);
+  }
+  function fmtRoundRange(start) {
+    const s = bjParts(start);
+    const e = bjParts(start + CONFIG.roundMs);
+    const left = s.y + '-' + pad2(s.mo) + '-' + pad2(s.d) + ' ' + pad2(s.h) + ':' + pad2(s.mi);
+    const sameDay = s.y === e.y && s.mo === e.mo && s.d === e.d;
+    const right = sameDay
+      ? pad2(e.h) + ':' + pad2(e.mi)
+      : e.y + '-' + pad2(e.mo) + '-' + pad2(e.d) + ' ' + pad2(e.h) + ':' + pad2(e.mi);
+    return left + '–' + right;
+  }
+  function shortAddr(a) {
+    return a.slice(0, 6) + '…' + a.slice(-4);
+  }
+  function shortHash(h) {
+    return h.slice(0, 10) + '…' + h.slice(-6);
+  }
+
+  // ---------- 数量格式化（BigInt） ----------
+  function formatUnits(raw, maxFrac) {
+    let neg = raw < 0n;
+    if (neg) raw = -raw;
+    const base = 10n ** BigInt(CONFIG.decimals);
+    const whole = raw / base;
+    const frac = raw % base;
+    const wholeStr = whole.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    if (frac === 0n) return (neg ? '-' : '') + wholeStr;
+    const full = frac.toString().padStart(CONFIG.decimals, '0');
+    const part = full.slice(0, maxFrac).replace(/0+$/, '');
+    if (!part) return (neg ? '-' : '') + '<0.' + '0'.repeat(Math.max(0, maxFrac - 1)) + '1';
+    return (neg ? '-' : '') + wholeStr + '.' + part;
+  }
+  function formatFull(raw) {
+    const base = 10n ** BigInt(CONFIG.decimals);
+    const whole = raw / base;
+    const frac = raw % base;
+    const wholeStr = whole.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    const fracStr = frac === 0n ? '' : frac.toString().padStart(CONFIG.decimals, '0').replace(/0+$/, '');
+    return wholeStr + (fracStr ? '.' + fracStr : '');
+  }
+  function parseUnits(text, decimals) {
+    const s = String(text == null ? '' : text).trim();
+    if (!/^\d+(?:\.\d+)?$/.test(s)) return null;
+    const parts = s.split('.');
+    const whole = parts[0];
+    const frac = parts[1] || '';
+    if (frac.length > decimals) return null;
+    if (whole.length > 30) return null;
+    const base = 10n ** BigInt(decimals);
+    const fracRaw = frac ? BigInt((frac + '0'.repeat(decimals)).slice(0, decimals)) : 0n;
+    return BigInt(whole) * base + fracRaw;
+  }
+
+  // ---------- RPC 层 ----------
+  class RpcError extends Error {}
+
+  let endpoints = [];
+  let preferredIndex = 0;
+  let rpcSeq = 0;
+
+  function endpointMaxRange(url) {
+    const u = String(url).toLowerCase();
+    if (u.includes('publicnode.com')) return 5000;
+    if (u.includes('drpc.org')) return 100;
+    if (u.includes('1rpc.io')) return 50;
+    if (u.includes('blockrazor')) return 25;
+    return 100;
+  }
+  function makeEndpoint(url) {
+    return {
+      url,
+      maxRange: endpointMaxRange(url),
+      fails: 0,
+      cooldownUntil: 0,
+      lastMs: 0,
+      lastOk: 0
+    };
+  }
+  function loadEndpoints() {
+    let urls = [];
+    try {
+      const raw = localStorage.getItem(RPC_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          urls = parsed.filter(x => typeof x === 'string' && /^https?:\/\//i.test(x));
+        }
+      }
+    } catch (_) { /* localStorage 不可用时使用默认值 */ }
+    if (!urls.length) urls = CONFIG.defaultEndpoints.map(e => e.url);
+    endpoints = urls.map(makeEndpoint);
+    preferredIndex = 0;
+  }
+  function markEndpointFailure(ep) {
+    ep.fails = (ep.fails || 0) + 1;
+    ep.cooldownUntil = Date.now() + Math.min(30000, 1000 * Math.pow(2, Math.min(ep.fails, 5)));
+  }
+  function orderedEndpoints() {
+    const now = Date.now();
+    const n = endpoints.length;
+    const arr = [];
+    for (let i = 0; i < n; i++) arr.push(endpoints[(preferredIndex + i) % n]);
+    return arr.sort((a, b) => {
+      const ac = a.cooldownUntil > now ? 1 : 0;
+      const bc = b.cooldownUntil > now ? 1 : 0;
+      return ac - bc;
+    });
+  }
+
+  async function jsonRpc(ep, method, params) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), CONFIG.requestTimeoutMs);
+    const started = performance.now();
+    try {
+      const res = await fetch(ep.url, {
+        method: 'POST',
+        cache: 'no-store',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: ++rpcSeq, method, params }),
+        signal: ctrl.signal
+      });
+      if (!res.ok) throw new RpcError('HTTP ' + res.status);
+      const data = await res.json();
+      if (data.error) throw new RpcError(data.error.message || ('RPC error ' + data.error.code));
+      ep.lastMs = performance.now() - started;
+      ep.lastOk = Date.now();
+      ep.fails = 0;
+      ep.cooldownUntil = 0;
+      return data.result;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async function callRpc(method, params) {
+    const list = orderedEndpoints();
+    const anyReady = list.some(ep => ep.cooldownUntil <= Date.now());
+    let lastErr = null;
+    for (const ep of list) {
+      if (anyReady && ep.cooldownUntil > Date.now()) continue;
+      try {
+        const result = await jsonRpc(ep, method, params);
+        preferredIndex = endpoints.indexOf(ep);
+        return { result, ep };
+      } catch (err) {
+        lastErr = err;
+        markEndpointFailure(ep);
+      }
+    }
+    throw lastErr || new RpcError('没有可用的 RPC 节点');
+  }
+
+  // ---------- 当前大逃杀轮次（只读 Store，供下注参考算法） ----------
+  function decodeBattleRound(raw) {
+    if (typeof raw !== 'string' || !/^0x[0-9a-f]+$/i.test(raw)) {
+      throw new Error('roundOf 返回格式异常');
+    }
+    const hex = raw.slice(2);
+    if (hex.length < 15 * 64) throw new Error('roundOf 返回长度不足');
+    const word = i => BigInt('0x' + hex.slice(i * 64, (i + 1) * 64));
+    return {
+      status: Number(word(0)),
+      startTime: Number(word(1)),
+      closeTime: Number(word(2)),
+      targetBlock: Number(word(3)),
+      killedRoom: Number(word(4)),
+      communityRecipient: '0x' + hex.slice(5 * 64 + 24, 6 * 64),
+      roomTotals: [word(6), word(7), word(8), word(9)],
+      survivorStake: word(10),
+      profitPool: word(11),
+      referralPool: word(12),
+      communityPool: word(13),
+      companionAmount: word(14)
+    };
+  }
+
+  async function fetchBattleRoundById(roundIdInput) {
+    const roundId = typeof roundIdInput === 'bigint' ? roundIdInput : BigInt(roundIdInput);
+    const roundData = BATTLE_ROUND_OF_SELECTOR + roundId.toString(16).padStart(64, '0');
+    const roundRes = await callRpc('eth_call', [
+      { to: CONFIG.battleStore, data: roundData }, 'latest'
+    ]);
+    const round = decodeBattleRound(roundRes.result);
+    round.roundId = roundId;
+    return round;
+  }
+
+  async function fetchBattleRound() {
+    const idRes = await callRpc('eth_call', [
+      { to: CONFIG.battleStore, data: BATTLE_ROUND_ID_SELECTOR }, 'latest'
+    ]);
+    if (typeof idRes.result !== 'string' || !/^0x[0-9a-f]+$/i.test(idRes.result)) {
+      throw new Error('currentRoundId 返回格式异常');
+    }
+    return fetchBattleRoundById(BigInt(idRes.result));
+  }
+
+  let battleRoundFetching = false;
+  async function refreshBattleRound() {
+    if (battleRoundFetching) return;
+    battleRoundFetching = true;
+    try {
+      state.chainRound = await fetchBattleRound();
+      state.chainRoundError = null;
+      rememberTrackedPaperRound(state.chainRound);
+    } catch (err) {
+      state.chainRoundError = err && err.message ? err.message : String(err);
+    } finally {
+      battleRoundFetching = false;
+    }
+  }
+
+  async function fetchLogsChunked(ep, fromBlock, toBlock) {
+    const out = [];
+    const step = Math.max(1, ep.maxRange || 100);
+    for (let start = fromBlock; start <= toBlock; start += step) {
+      const end = Math.min(toBlock, start + step - 1);
+      const result = await jsonRpc(ep, 'eth_getLogs', [{
+        fromBlock: '0x' + start.toString(16),
+        toBlock: '0x' + end.toString(16),
+        address: CONFIG.token,
+        topics: [CONFIG.transferTopic, null, CONFIG.burnTopics]
+      }]);
+      if (!Array.isArray(result)) throw new RpcError('eth_getLogs 返回格式异常');
+      for (const log of result) out.push(log);
+    }
+    return out;
+  }
+
+  async function getLogsRange(fromBlock, toBlock) {
+    const list = orderedEndpoints();
+    const anyReady = list.some(ep => ep.cooldownUntil <= Date.now());
+    let lastErr = null;
+    for (const ep of list) {
+      if (anyReady && ep.cooldownUntil > Date.now()) continue;
+      try {
+        const logs = await fetchLogsChunked(ep, fromBlock, toBlock);
+        preferredIndex = endpoints.indexOf(ep);
+        return { logs, ep };
+      } catch (err) {
+        lastErr = err;
+        markEndpointFailure(ep);
+      }
+    }
+    throw lastErr || new RpcError('eth_getLogs 全部节点失败');
+  }
+
+  // ---------- 扫描状态 ----------
+  const state = {
+    roundStart: 0,
+    roundEnd: 0,
+    fromBlock: null,
+    lastBlock: null,
+    headBlock: 0,
+    headTs: 0,
+    logs: new Map(),
+    tsCache: new Map(),
+    sourceUrl: '',
+    rpcMs: 0,
+    lastUpdate: 0,
+    chainRound: null,
+    chainRoundError: null,
+    error: null,
+    initialized: false
+  };
+  let generation = 0;
+  let blockTimeMs = 450;
+  let blockTimeCalibrated = false;
+
+  function resetRound(start) {
+    generation++;
+    state.roundStart = start;
+    state.roundEnd = start + CONFIG.roundMs;
+    state.fromBlock = null;
+    state.lastBlock = null;
+    state.headBlock = 0;
+    state.headTs = 0;
+    state.logs.clear();
+    state.tsCache.clear();
+    state.sourceUrl = '';
+    state.rpcMs = 0;
+    state.lastUpdate = 0;
+    state.chainRound = null;
+    state.chainRoundError = null;
+    state.error = null;
+    state.initialized = false;
+  }
+
+  async function scanOnce() {
+    const gen = generation;
+
+    const headRes = await callRpc('eth_getBlockByNumber', ['latest', false]);
+    if (gen !== generation) return;
+    const head = headRes.result;
+    if (!head || !head.number || !head.timestamp) throw new RpcError('latest block 返回异常');
+    const headNum = Number(head.number);
+    const headTs = Number(head.timestamp) * 1000;
+
+    if (state.fromBlock === null) {
+      if (!blockTimeCalibrated && headNum > 2000) {
+        try {
+          const oldNum = headNum - 2000;
+          const oldRes = await callRpc('eth_getBlockByNumber', ['0x' + oldNum.toString(16), false]);
+          if (gen !== generation) return;
+          if (oldRes.result && oldRes.result.timestamp) {
+            const oldTs = Number(oldRes.result.timestamp) * 1000;
+            const per = (headTs - oldTs) / 2000;
+            if (per > 100 && per < 5000) {
+              blockTimeMs = per;
+              blockTimeCalibrated = true;
+            }
+          }
+        } catch (_) { /* 保持 450ms 默认值，下次开局重试 */ }
+      }
+      const since = headTs - state.roundStart;
+      const back = since > 0 ? Math.ceil(since / blockTimeMs) + 120 : 0;
+      state.fromBlock = Math.max(0, headNum - back);
+      state.lastBlock = state.fromBlock - 1;
+    }
+
+    const from = Math.max(state.fromBlock, state.lastBlock - CONFIG.reorgOverlap + 1);
+    let sourceEp = null;
+
+    if (headNum >= from) {
+      const got = await getLogsRange(from, headNum);
+      if (gen !== generation) return;
+      const logs = got.logs;
+      sourceEp = got.ep;
+
+      // 节点没有回传 blockTimestamp 时，按区块补读时间戳
+      const extraTs = new Map();
+      for (const log of logs) {
+        if (log.removed || log.blockTimestamp) continue;
+        const bn = log.blockNumber;
+        if (!bn || state.tsCache.has(bn) || extraTs.has(bn)) continue;
+        const blockRes = await callRpc('eth_getBlockByNumber', [bn, false]);
+        if (gen !== generation) return;
+        if (!blockRes.result || !blockRes.result.timestamp) throw new RpcError('读取区块时间戳失败 ' + bn);
+        extraTs.set(bn, Number(blockRes.result.timestamp) * 1000);
+      }
+
+      const nextEntries = new Map();
+      for (const log of logs) {
+        if (log.removed) continue;
+        if (String(log.address || '').toLowerCase() !== CONFIG.token) continue;
+        if (!Array.isArray(log.topics) || log.topics.length < 3) continue;
+        if (String(log.topics[0]).toLowerCase() !== CONFIG.transferTopic) continue;
+        const to = '0x' + String(log.topics[2]).slice(-40).toLowerCase();
+        if (!CONFIG.burnSet.has(to)) continue;
+
+        let ts;
+        if (log.blockTimestamp) ts = Number(log.blockTimestamp) * 1000;
+        else if (extraTs.has(log.blockNumber)) ts = extraTs.get(log.blockNumber);
+        else if (state.tsCache.has(log.blockNumber)) ts = state.tsCache.get(log.blockNumber);
+        else continue;
+        if (!(ts >= state.roundStart && ts < state.roundEnd)) continue;
+
+        let value;
+        try {
+          value = BigInt(log.data && log.data !== '0x' ? log.data : '0x0');
+        } catch (_) { continue; }
+
+        const blockNumber = Number(log.blockNumber);
+        const logIndex = Number(log.logIndex);
+        const txHash = String(log.transactionHash || '').toLowerCase();
+        const fromAddr = '0x' + String(log.topics[1] || '').slice(-40).toLowerCase();
+        if (!Number.isFinite(blockNumber) || !Number.isFinite(logIndex)) continue;
+        if (!/^0x[0-9a-f]{64}$/.test(txHash)) continue;
+        if (!/^0x[0-9a-f]{40}$/.test(fromAddr)) continue;
+
+        const key = txHash + ':' + logIndex;
+        nextEntries.set(key, {
+          key, txHash, logIndex, blockNumber, ts, from: fromAddr, to, value
+        });
+      }
+
+      // 重扫区间整体替换：删除旧记录再写入新结果，处理 reorg / removed
+      for (const [key, log] of state.logs) {
+        if (log.blockNumber >= from) state.logs.delete(key);
+      }
+      for (const [bn] of state.tsCache) {
+        if (parseInt(bn, 16) >= from) state.tsCache.delete(bn);
+      }
+      for (const [bn, ts] of extraTs) state.tsCache.set(bn, ts);
+      for (const [key, entry] of nextEntries) state.logs.set(key, entry);
+      state.lastBlock = Math.max(state.lastBlock ?? 0, headNum);
+    } else {
+      state.lastBlock = Math.max(state.lastBlock ?? 0, headNum);
+    }
+
+    const killChanged = applyKillSignals(detectKillSignals(Array.from(state.logs.values())));
+    if (killChanged) saveHistory();
+    state.headBlock = headNum;
+    state.headTs = headTs;
+    if (sourceEp) {
+      state.sourceUrl = sourceEp.url;
+      state.rpcMs = sourceEp.lastMs || 0;
+    }
+    state.lastUpdate = Date.now();
+    state.initialized = true;
+    state.error = null;
+  }
+
+  async function tick() {
+    try {
+      const now = Date.now();
+      const { start } = roundBounds(now);
+      if (start !== state.roundStart) {
+        resetRound(start);
+        render();
+      }
+      try {
+        await scanOnce();
+      } catch (err) {
+        state.error = err && err.message ? err.message : String(err);
+      }
+      if (!state.error) scheduleHistorySync();
+      await refreshBattleRound();
+      maybeAutoPaperDecisions();
+      await resolvePaperBets();
+      render();
+    } catch (err) {
+      console.error(err);
+    }
+  }
+
+  // ---------- 每局历史记录 ----------
+  const historyRecords = new Map();
+  const historyBlockTsCache = new Map();
+  let historySyncing = false;
+  let historyError = null;
+  let historyLastSyncAt = 0;
+  let historyRetryAt = 0;
+  let historyTableDirty = true;
+  let historyStorageError = null;
+  const pendingKills = new Map();
+  const historyKillCheckDone = new Set();
+
+  function pruneHistory() {
+    if (historyRecords.size <= CONFIG.historyMax) return false;
+    const keys = Array.from(historyRecords.keys()).sort((a, b) => a - b);
+    const excess = keys.length - CONFIG.historyMax;
+    for (let i = 0; i < excess; i++) historyRecords.delete(keys[i]);
+    return true;
+  }
+
+  function saveHistory() {
+    pruneHistory();
+    const records = Array.from(historyRecords.values()).sort((a, b) => a.roundStart - b.roundStart);
+    try {
+      localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify({ version: 2, records }));
+      historyStorageError = null;
+    } catch (_) {
+      historyStorageError = '本地历史写入失败（存储已满或被禁用）';
+    }
+    historyTableDirty = true;
+  }
+
+  function loadHistoryFromStorage() {
+    historyStorageError = null;
+    try {
+      const raw = localStorage.getItem(HISTORY_STORAGE_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      const list = Array.isArray(parsed)
+        ? parsed
+        : (parsed && Array.isArray(parsed.records) ? parsed.records : []);
+      for (const rec of list) {
+        if (!rec || typeof rec !== 'object') continue;
+        const roundStart = Number(rec.roundStart);
+        if (!Number.isSafeInteger(roundStart) || roundStart < 0 || roundStart % CONFIG.roundMs !== 0) continue;
+        if (!Array.isArray(rec.amounts) || rec.amounts.length !== CONFIG.burns.length) continue;
+        if (!Array.isArray(rec.counts) || rec.counts.length !== CONFIG.burns.length) continue;
+        const amounts = [];
+        const counts = [];
+        let totalRaw = 0n;
+        let totalCount = 0;
+        let valid = true;
+        for (let i = 0; i < CONFIG.burns.length; i++) {
+          const rawAmount = String(rec.amounts[i]);
+          if (!/^\d+$/.test(rawAmount)) { valid = false; break; }
+          const count = Number(rec.counts[i]);
+          if (!Number.isInteger(count) || count < 0) { valid = false; break; }
+          const amount = BigInt(rawAmount);
+          amounts.push(rawAmount);
+          counts.push(count);
+          totalRaw += amount;
+          totalCount += count;
+        }
+        if (!valid) continue;
+        const killed = Number.isInteger(rec.killed) && rec.killed >= 0 && rec.killed < CONFIG.burns.length
+          ? rec.killed
+          : null;
+        historyRecords.set(roundStart, {
+          roundStart,
+          roundEnd: roundStart + CONFIG.roundMs,
+          amounts,
+          counts,
+          totalRaw: totalRaw.toString(),
+          totalCount,
+          killed,
+          killTxHash: typeof rec.killTxHash === 'string' ? rec.killTxHash : null,
+          finalizedAt: Number(rec.finalizedAt) || 0
+        });
+      }
+      if (pruneHistory()) saveHistory();
+    } catch (_) {
+      historyStorageError = '本地历史读取失败';
+    }
+    historyTableDirty = true;
+  }
+
+  function extractBurnLog(log) {
+    if (!log || log.removed) return null;
+    if (String(log.address || '').toLowerCase() !== CONFIG.token) return null;
+    if (!Array.isArray(log.topics) || log.topics.length < 3) return null;
+    if (String(log.topics[0] || '').toLowerCase() !== CONFIG.transferTopic) return null;
+    const to = '0x' + String(log.topics[2] || '').slice(-40).toLowerCase();
+    if (!CONFIG.burnSet.has(to)) return null;
+    let value;
+    try {
+      value = BigInt(log.data && log.data !== '0x' ? log.data : '0x0');
+    } catch (_) {
+      return null;
+    }
+    const blockNumber = Number(log.blockNumber);
+    const logIndex = Number(log.logIndex);
+    const txHash = String(log.transactionHash || '').toLowerCase();
+    const from = '0x' + String(log.topics[1] || '').slice(-40).toLowerCase();
+    if (!Number.isFinite(blockNumber) || !Number.isFinite(logIndex)) return null;
+    if (!/^0x[0-9a-f]{64}$/.test(txHash)) return null;
+    if (!/^0x[0-9a-f]{40}$/.test(from)) return null;
+    return {
+      from,
+      to,
+      value,
+      blockNumber,
+      logIndex,
+      txHash,
+      blockTimestamp: log.blockTimestamp || null
+    };
+  }
+
+  async function getHistoryBlockTs(blockNumber) {
+    const key = '0x' + blockNumber.toString(16);
+    if (historyBlockTsCache.has(key)) return historyBlockTsCache.get(key);
+    const res = await callRpc('eth_getBlockByNumber', [key, false]);
+    if (!res.result || !res.result.timestamp) throw new RpcError('读取区块时间戳失败 ' + key);
+    const ts = Number(res.result.timestamp) * 1000;
+    historyBlockTsCache.set(key, ts);
+    if (historyBlockTsCache.size > 4000) {
+      const oldest = historyBlockTsCache.keys().next().value;
+      historyBlockTsCache.delete(oldest);
+    }
+    return ts;
+  }
+
+  async function findFirstBlockAtOrAfter(targetTs, headNum, headTs) {
+    if (targetTs <= 0) return 0;
+    if (headTs < targetTs) throw new RpcError('链头尚未到达目标时间');
+    let guess = headNum - Math.max(0, Math.ceil((headTs - targetTs) / blockTimeMs));
+    guess = Math.max(0, Math.min(headNum, guess));
+    let lo = guess;
+    let loTs = await getHistoryBlockTs(lo);
+    let hi = headNum;
+    let span = 128;
+    while (loTs >= targetTs && lo > 0) {
+      hi = lo;
+      lo = Math.max(0, lo - span);
+      loTs = await getHistoryBlockTs(lo);
+      span *= 2;
+    }
+    if (loTs >= targetTs) return 0;
+    while (lo + 1 < hi) {
+      const mid = Math.floor((lo + hi) / 2);
+      const midTs = await getHistoryBlockTs(mid);
+      if (midTs >= targetTs) hi = mid;
+      else lo = mid;
+    }
+    return hi;
+  }
+
+  async function mapLimit(items, limit, worker) {
+    let index = 0;
+    const count = Math.min(Math.max(1, limit), items.length);
+    const workers = [];
+    for (let w = 0; w < count; w++) {
+      workers.push((async () => {
+        while (index < items.length) {
+          const current = index++;
+          await worker(items[current], current);
+        }
+      })());
+    }
+    await Promise.all(workers);
+  }
+
+  function detectKillSignals(entries) {
+    const groups = new Map();
+    const seen = new Set();
+    for (const entry of entries) {
+      if (!entry || typeof entry.txHash !== 'string') continue;
+      const txHash = entry.txHash.toLowerCase();
+      if (!/^0x[0-9a-f]{64}$/.test(txHash)) continue;
+      const key = txHash + ':' + entry.logIndex;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      let ts = entry.ts;
+      if (!Number.isFinite(ts)) {
+        if (entry.blockTimestamp) ts = Number(entry.blockTimestamp) * 1000;
+        else ts = historyBlockTsCache.get('0x' + Number(entry.blockNumber).toString(16));
+      }
+      if (!Number.isFinite(ts)) continue;
+      if (!groups.has(txHash)) groups.set(txHash, []);
+      groups.get(txHash).push({ ...entry, ts, txHash });
+    }
+
+    const signals = new Map();
+    for (const [txHash, list] of groups) {
+      if (list.length !== CONFIG.burns.length - 1) continue;
+      const tos = new Set(list.map(x => x.to));
+      const froms = new Set(list.map(x => x.from));
+      if (tos.size !== list.length || froms.size !== 1) continue;
+      if (!CONFIG.blackholeSet.has(list[0].from)) continue;
+      const vals = list.map(x => BigInt(x.value));
+      const minVal = vals.reduce((a, b) => a < b ? a : b);
+      const maxVal = vals.reduce((a, b) => a > b ? a : b);
+      if (minVal <= 0n || maxVal - minVal > CONFIG.killValueTolerance) continue;
+      if (!Array.from(tos).every(addr => CONFIG.burnSet.has(addr))) continue;
+
+      const ts = Math.min(...list.map(x => x.ts));
+      const roundStart = Math.floor(ts / CONFIG.roundMs) * CONFIG.roundMs;
+      const prevRoundStart = roundStart - CONFIG.roundMs;
+      if (prevRoundStart < 0) continue;
+      const killed = CONFIG.burns.findIndex(addr => !tos.has(addr));
+      if (killed < 0) continue;
+
+      const first = list.reduce((a, b) => {
+        if (Number(a.blockNumber) !== Number(b.blockNumber)) return Number(a.blockNumber) < Number(b.blockNumber) ? a : b;
+        return Number(a.logIndex) <= Number(b.logIndex) ? a : b;
+      });
+      const cur = signals.get(prevRoundStart);
+      if (cur && (cur.blockNumber < Number(first.blockNumber) ||
+        (cur.blockNumber === Number(first.blockNumber) && cur.logIndex <= Number(first.logIndex)))) continue;
+      signals.set(prevRoundStart, {
+        roundStart: prevRoundStart,
+        killed,
+        txHash,
+        blockNumber: Number(first.blockNumber),
+        logIndex: Number(first.logIndex)
+      });
+    }
+    return signals;
+  }
+
+  function applyKillSignals(signals) {
+    let changed = false;
+    for (const [prevRoundStart, sig] of signals) {
+      const rec = historyRecords.get(prevRoundStart);
+      if (!rec) {
+        pendingKills.set(prevRoundStart, sig);
+        continue;
+      }
+      if (rec.killed !== sig.killed || rec.killTxHash !== sig.txHash) {
+        rec.killed = sig.killed;
+        rec.killTxHash = sig.txHash;
+        changed = true;
+      }
+    }
+    if (changed) historyTableDirty = true;
+    return changed;
+  }
+
+  async function syncHistoryIfNeeded() {
+    if (historySyncing) return false;
+    if (!state.initialized || state.error) return false;
+    const nowStart = roundBounds(Date.now()).start;
+    const headTs = state.headTs;
+    const headNum = state.headBlock;
+    if (!headNum || !headTs) return false;
+
+    const headBoundary = Math.floor(headTs / CONFIG.roundMs) * CONFIG.roundMs;
+    const finalizableEnd = Math.min(nowStart, headBoundary);
+    const latestStart = finalizableEnd - CONFIG.roundMs;
+    const earliestStart = Math.max(0, nowStart - CONFIG.historyBackfillRounds * CONFIG.roundMs);
+    if (latestStart < earliestStart) return false;
+
+    const missing = [];
+    for (let s = earliestStart; s <= latestStart; s += CONFIG.roundMs) {
+      if (!historyRecords.has(s)) missing.push(s);
+    }
+    const killNeed = [];
+    for (const rec of historyRecords.values()) {
+      if (rec.killed != null || rec.roundStart < earliestStart) continue;
+      if (rec.roundStart + 2 * CONFIG.roundMs > finalizableEnd) continue;
+      if (!historyKillCheckDone.has(rec.roundStart)) killNeed.push(rec.roundStart);
+    }
+    if (!missing.length && !killNeed.length) {
+      historyError = null;
+      return false;
+    }
+
+    historySyncing = true;
+    historyError = null;
+    let added = 0;
+    try {
+      const scanStart = Math.min(...missing.concat(killNeed));
+      const fromBlock = await findFirstBlockAtOrAfter(scanStart, headNum, headTs);
+      const got = await getLogsRange(fromBlock, headNum);
+      const parsed = [];
+      const missingBlocks = new Set();
+      for (const log of got.logs) {
+        const item = extractBurnLog(log);
+        if (!item) continue;
+        if (!item.blockTimestamp) {
+          const key = '0x' + item.blockNumber.toString(16);
+          if (!historyBlockTsCache.has(key)) missingBlocks.add(item.blockNumber);
+        }
+        parsed.push(item);
+      }
+      if (missingBlocks.size) {
+        await mapLimit(Array.from(missingBlocks), 6, async bn => { await getHistoryBlockTs(bn); });
+      }
+      const entries = [];
+      for (const item of parsed) {
+        let ts;
+        if (item.blockTimestamp) ts = Number(item.blockTimestamp) * 1000;
+        else ts = historyBlockTsCache.get('0x' + item.blockNumber.toString(16));
+        if (!Number.isFinite(ts)) continue;
+        entries.push({ ...item, ts });
+      }
+
+      const targetSet = new Set(missing);
+      const aggs = new Map(missing.map(s => [s, {
+        amounts: CONFIG.burns.map(() => 0n),
+        counts: CONFIG.burns.map(() => 0),
+        totalRaw: 0n,
+        totalCount: 0,
+        keys: new Set()
+      }]));
+      for (const item of entries) {
+        const roundStart = Math.floor(item.ts / CONFIG.roundMs) * CONFIG.roundMs;
+        if (!targetSet.has(roundStart)) continue;
+        if (roundStart + CONFIG.roundMs > headTs) continue;
+        const agg = aggs.get(roundStart);
+        const key = item.txHash + ':' + item.logIndex;
+        if (agg.keys.has(key)) continue;
+        agg.keys.add(key);
+        const idx = CONFIG.burnIndex.get(item.to);
+        if (idx === undefined) continue;
+        if (!isExternalInflow(item)) continue;
+        agg.amounts[idx] += item.value;
+        agg.counts[idx] += 1;
+        agg.totalRaw += item.value;
+        agg.totalCount += 1;
+      }
+
+      for (const s of missing) {
+        const agg = aggs.get(s);
+        const pending = pendingKills.get(s);
+        historyRecords.set(s, {
+          roundStart: s,
+          roundEnd: s + CONFIG.roundMs,
+          amounts: agg.amounts.map(v => v.toString()),
+          counts: agg.counts.slice(),
+          totalRaw: agg.totalRaw.toString(),
+          totalCount: agg.totalCount,
+          killed: pending ? pending.killed : null,
+          killTxHash: pending ? pending.txHash : null,
+          finalizedAt: Date.now()
+        });
+        added++;
+      }
+      const killChanged = applyKillSignals(detectKillSignals(entries));
+      for (const rec of historyRecords.values()) {
+        if (rec.killed == null && rec.roundStart >= earliestStart &&
+          rec.roundStart + 2 * CONFIG.roundMs <= finalizableEnd) {
+          historyKillCheckDone.add(rec.roundStart);
+        }
+      }
+      saveHistory();
+      historyError = null;
+      historyLastSyncAt = Date.now();
+      return added > 0 || killChanged;
+    } finally {
+      historySyncing = false;
+    }
+  }
+
+  function scheduleHistorySync() {
+    if (historySyncing) return;
+    if (!state.initialized || state.error) return;
+    if (Date.now() < historyRetryAt) return;
+    syncHistoryIfNeeded()
+      .then(changed => {
+        historyRetryAt = 0;
+        if (changed) render();
+      })
+      .catch(err => {
+        historySyncing = false;
+        historyError = err && err.message ? err.message : String(err);
+        historyRetryAt = Date.now() + 15000;
+        render();
+      });
+  }
+
+  // ---------- 聚合与渲染 ----------
+  const cardRefs = [];
+
+  function buildCards() {
+    const wrap = $('cards');
+    wrap.textContent = '';
+    cardRefs.length = 0;
+    CONFIG.burns.forEach((addr, i) => {
+      const card = document.createElement('article');
+      card.className = 'card';
+
+      const head = document.createElement('div');
+      head.className = 'card-head';
+      const tag = document.createElement('span');
+      tag.className = 'tag';
+      tag.textContent = '黑洞 #' + (i + 1);
+      const link = document.createElement('a');
+      link.className = 'addr';
+      link.href = CONFIG.explorer.address + addr;
+      link.target = '_blank';
+      link.rel = 'noopener';
+      link.textContent = shortAddr(addr);
+      link.title = addr;
+      head.append(tag, link);
+
+      const value = document.createElement('div');
+      value.className = 'card-value';
+      const amount = document.createElement('span');
+      amount.className = 'card-amount';
+      amount.textContent = '0';
+      const unit = document.createElement('span');
+      unit.className = 'unit';
+      unit.textContent = CONFIG.tokenSymbol;
+      value.append(amount, unit);
+
+      const kicker = document.createElement('div');
+      kicker.className = 'card-kicker';
+      kicker.textContent = '外部转入';
+
+      const breakdown = document.createElement('div');
+      breakdown.className = 'card-breakdown';
+      breakdown.textContent = '陪跑利润 0';
+
+      const meta = document.createElement('div');
+      meta.className = 'card-meta';
+      const count = document.createElement('span');
+      count.textContent = '外部 0 笔';
+      const last = document.createElement('span');
+      last.textContent = '最近 --';
+      meta.append(count, last);
+
+      card.append(head, kicker, value, breakdown, meta);
+      wrap.appendChild(card);
+      cardRefs.push({ amount, breakdown, count, last });
+    });
+  }
+
+  function companionProfitByAddress(entries) {
+    const per = new Map(CONFIG.burns.map(addr => [addr, { raw: 0n, count: 0 }]));
+    const signals = detectKillSignals(entries);
+    for (const sig of signals.values()) {
+      if (sig.roundStart + CONFIG.roundMs !== state.roundStart) continue;
+      for (const entry of entries) {
+        if (entry.txHash !== sig.txHash) continue;
+        const item = per.get(entry.to);
+        if (!item) continue;
+        item.raw += entry.value;
+        item.count += 1;
+      }
+    }
+    return per;
+  }
+
+  function aggregate() {
+    const per = new Map(CONFIG.burns.map(addr => [addr, { count: 0, raw: 0n, lastTs: 0 }]));
+    let totalRaw = 0n;
+    let totalCount = 0;
+    for (const log of state.logs.values()) {
+      if (!isExternalInflow(log)) continue;
+      const item = per.get(log.to);
+      if (!item) continue;
+      item.count += 1;
+      item.raw += log.value;
+      if (log.ts > item.lastTs) item.lastTs = log.ts;
+      totalRaw += log.value;
+      totalCount += 1;
+    }
+    const companion = companionProfitByAddress(Array.from(state.logs.values()));
+    return { per, totalRaw, totalCount, companion };
+  }
+
+  function renderStatus() {
+    const el = $('statusText');
+    const sub = $('statusSub');
+    if (state.error) {
+      el.textContent = '重试中';
+      el.className = 'stat-value small err';
+      const msg = state.error.length > 80 ? state.error.slice(0, 80) + '…' : state.error;
+      sub.textContent = msg;
+      sub.title = state.error;
+      return;
+    }
+    if (!state.initialized) {
+      el.textContent = '初始化…';
+      el.className = 'stat-value small pending';
+      sub.textContent = '正在读取当前局日志';
+      sub.title = '';
+      return;
+    }
+    el.textContent = '实时';
+    el.className = 'stat-value small live';
+    let host = state.sourceUrl;
+    try { host = new URL(state.sourceUrl).hostname; } catch (_) { /* keep raw */ }
+    const lag = Math.max(0, (Date.now() - state.headTs) / 1000);
+    const text = host + ' · #' + state.headBlock.toLocaleString('en-US') +
+      ' · ' + Math.round(state.rpcMs) + ' ms · 链头延迟 ' + lag.toFixed(1) + 's';
+    sub.textContent = text;
+    sub.title = text;
+  }
+
+  function renderTable() {
+    const list = Array.from(state.logs.values()).filter(isExternalInflow).sort((a, b) => {
+      return (b.blockNumber - a.blockNumber) || (b.logIndex - a.logIndex);
+    });
+    const shown = list.slice(0, CONFIG.maxRows);
+    const tbody = $('txBody');
+    const table = $('txTable');
+    const empty = $('emptyState');
+    const countEl = $('rowCount');
+
+    tbody.textContent = '';
+    countEl.textContent = list.length.toLocaleString('en-US');
+    countEl.title = list.length > CONFIG.maxRows ? '仅展示最近 ' + CONFIG.maxRows + ' 笔' : '';
+    if (!list.length) {
+      table.style.display = 'none';
+      empty.style.display = '';
+      return;
+    }
+    table.style.display = '';
+    empty.style.display = 'none';
+
+    const frag = document.createDocumentFragment();
+    for (const log of shown) {
+      const tr = document.createElement('tr');
+
+      const timeTd = document.createElement('td');
+      timeTd.className = 'mono muted';
+      timeTd.textContent = fmtBJTime(log.ts);
+      tr.appendChild(timeTd);
+
+      const toTd = document.createElement('td');
+      const toLink = document.createElement('a');
+      toLink.className = 'mono addr-to';
+      toLink.href = CONFIG.explorer.address + log.to;
+      toLink.target = '_blank';
+      toLink.rel = 'noopener';
+      toLink.textContent = shortAddr(log.to);
+      toLink.title = log.to;
+      toTd.appendChild(toLink);
+      tr.appendChild(toTd);
+
+      const fromTd = document.createElement('td');
+      const fromLink = document.createElement('a');
+      fromLink.className = 'mono muted';
+      fromLink.href = CONFIG.explorer.address + log.from;
+      fromLink.target = '_blank';
+      fromLink.rel = 'noopener';
+      fromLink.textContent = shortAddr(log.from);
+      fromLink.title = log.from;
+      fromTd.appendChild(fromLink);
+      tr.appendChild(fromTd);
+
+      const amtTd = document.createElement('td');
+      amtTd.className = 'num mono strong';
+      amtTd.textContent = formatUnits(log.value, 6);
+      amtTd.title = formatFull(log.value) + ' ' + CONFIG.tokenSymbol;
+      tr.appendChild(amtTd);
+
+      const blockTd = document.createElement('td');
+      blockTd.className = 'mono muted';
+      blockTd.textContent = log.blockNumber.toLocaleString('en-US');
+      tr.appendChild(blockTd);
+
+      const txTd = document.createElement('td');
+      const txLink = document.createElement('a');
+      txLink.className = 'mono tx-link';
+      txLink.href = CONFIG.explorer.tx + log.txHash;
+      txLink.target = '_blank';
+      txLink.rel = 'noopener';
+      txLink.textContent = shortHash(log.txHash);
+      txLink.title = log.txHash;
+      txTd.appendChild(txLink);
+      tr.appendChild(txTd);
+
+      frag.appendChild(tr);
+    }
+    tbody.appendChild(frag);
+  }
+
+  function renderHistoryStatus() {
+    const el = $('historyStatus');
+    if (historyStorageError) {
+      el.textContent = historyStorageError;
+      el.className = 'muted err';
+      el.title = '';
+      return;
+    }
+    if (historySyncing) {
+      el.textContent = '正在补齐最近 ' + CONFIG.historyBackfillRounds + ' 局…';
+      el.className = 'muted';
+      el.title = '';
+      return;
+    }
+    if (historyError) {
+      const msg = String(historyError);
+      el.textContent = '历史同步失败：' + (msg.length > 70 ? msg.slice(0, 70) + '…' : msg);
+      el.className = 'muted err';
+      el.title = msg;
+      return;
+    }
+    el.className = 'muted';
+    el.title = '';
+    if (!historyLastSyncAt && historyRecords.size === 0) {
+      el.textContent = '等待历史同步…';
+      return;
+    }
+    el.textContent = '已存 ' + historyRecords.size + ' 局 · 回溯窗口 ' + CONFIG.historyBackfillRounds + ' 局' +
+      (historyLastSyncAt ? ' · 同步于 ' + fmtBJTime(historyLastSyncAt) : '');
+  }
+
+  function renderHistoryTable() {
+    const records = Array.from(historyRecords.values()).sort((a, b) => b.roundStart - a.roundStart);
+    const tbody = $('historyBody');
+    const table = $('historyTable');
+    const empty = $('historyEmpty');
+    $('historyCount').textContent = records.length + ' 局';
+    tbody.textContent = '';
+    if (!records.length) {
+      table.style.display = 'none';
+      empty.style.display = '';
+      return;
+    }
+    table.style.display = '';
+    empty.style.display = 'none';
+
+    const frag = document.createDocumentFragment();
+    for (const rec of records) {
+      const tr = document.createElement('tr');
+
+      const timeTd = document.createElement('td');
+      timeTd.className = 'mono muted';
+      timeTd.textContent = fmtRoundRange(rec.roundStart);
+      tr.appendChild(timeTd);
+
+      for (let i = 0; i < CONFIG.burns.length; i++) {
+        const raw = BigInt(rec.amounts[i]);
+        const td = document.createElement('td');
+        const killed = rec.killed === i;
+        td.className = 'num mono' + (killed ? ' killed' : (raw > 0n ? ' strong' : ' muted'));
+        td.textContent = formatUnits(raw, 6);
+        td.title = (killed ? '上局被杀 · ' : '') + formatFull(raw) + ' ' + CONFIG.tokenSymbol + ' · ' + rec.counts[i] + ' 笔';
+        tr.appendChild(td);
+      }
+
+      const totalRaw = BigInt(rec.totalRaw);
+      const totalTd = document.createElement('td');
+      totalTd.className = 'num mono strong';
+      totalTd.textContent = formatUnits(totalRaw, 6);
+      totalTd.title = formatFull(totalRaw) + ' ' + CONFIG.tokenSymbol;
+      tr.appendChild(totalTd);
+
+      const countTd = document.createElement('td');
+      countTd.className = 'num mono muted';
+      countTd.textContent = String(rec.totalCount);
+      tr.appendChild(countTd);
+
+      frag.appendChild(tr);
+    }
+    tbody.appendChild(frag);
+  }
+
+  // ---------- 达标提醒 ----------
+  let alertSettings = {
+    thresholdText: CONFIG.alertDefaultThreshold,
+    thresholdRaw: parseUnits(CONFIG.alertDefaultThreshold, CONFIG.decimals),
+    sound: true
+  };
+  let lastAlertKey = '';
+  let audioCtx = null;
+  let alertSoundSource = null;
+  let alertSoundGain = null;
+  let alertSoundBuffer = null;
+  let alertSoundReturnHandler = null;
+
+  function loadAlertSettings() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(ALERT_SETTINGS_KEY) || 'null');
+      if (saved && typeof saved === 'object') {
+        const text = String(saved.threshold == null ? '' : saved.threshold).trim();
+        const parsed = parseUnits(text, CONFIG.decimals);
+        if (parsed !== null && parsed > 0n) {
+          alertSettings.thresholdText = text;
+          alertSettings.thresholdRaw = parsed;
+        }
+        if (typeof saved.sound === 'boolean') alertSettings.sound = saved.sound;
+      }
+    } catch (_) { /* 使用默认 150 */ }
+    try {
+      lastAlertKey = localStorage.getItem(ALERT_NOTIFIED_KEY) || '';
+    } catch (_) {
+      lastAlertKey = '';
+    }
+    $('alertThreshold').value = alertSettings.thresholdText;
+    $('alertSound').checked = alertSettings.sound;
+    updateAlertSettingsButton();
+    updateNotifyPermission();
+    syncAudioUnlockButton();
+  }
+
+  function updateAlertSettingsButton() {
+    const btn = $('alertSettingsBtn');
+    if (btn) btn.title = '转入提醒设置 · 每个地址达标 ' + alertSettings.thresholdText + ' ' + CONFIG.tokenSymbol;
+  }
+
+  function updateNotifyPermission() {
+    const text = $('notifyPermText');
+    const btn = $('requestNotifyBtn');
+    if (!text || !btn) return;
+    if (!('Notification' in window)) {
+      text.textContent = '系统通知（可选）：当前浏览器不支持，原生弹窗和提示音不受影响';
+      btn.classList.add('hidden');
+      return;
+    }
+    const labels = { granted: '已开启', default: '未开启', denied: '已被浏览器禁止' };
+    const perm = Notification.permission;
+    text.textContent = '系统通知（可选）：' + (labels[perm] || perm);
+    if (perm === 'granted') {
+      btn.classList.add('hidden');
+    } else {
+      btn.classList.remove('hidden');
+      btn.textContent = perm === 'denied' ? '检查权限' : '开启浏览器通知';
+    }
+  }
+
+  async function requestNotifyPermission() {
+    if (!('Notification' in window)) {
+      updateNotifyPermission();
+      return 'unsupported';
+    }
+    if (Notification.permission === 'granted') {
+      updateNotifyPermission();
+      return 'granted';
+    }
+    let result = Notification.permission;
+    try {
+      result = await Notification.requestPermission();
+    } catch (_) {
+      result = Notification.permission;
+    }
+    updateNotifyPermission();
+    return result;
+  }
+
+  function openAlertSettings() {
+    $('alertThreshold').value = alertSettings.thresholdText;
+    $('alertSound').checked = alertSettings.sound;
+    $('alertSettingsHint').textContent = '';
+    $('alertSettingsHint').className = 'hint';
+    updateNotifyPermission();
+    $('alertSettingsModal').classList.remove('hidden');
+    setTimeout(() => $('alertThreshold').focus(), 0);
+  }
+
+  function closeAlertSettings() {
+    $('alertSettingsModal').classList.add('hidden');
+  }
+
+  function saveAlertSettings() {
+    const hint = $('alertSettingsHint');
+    const text = $('alertThreshold').value.trim();
+    const raw = parseUnits(text, CONFIG.decimals);
+    if (raw === null || raw <= 0n) {
+      hint.textContent = '请输入大于 0、最多 18 位小数的数量';
+      hint.className = 'hint err';
+      $('alertThreshold').focus();
+      return;
+    }
+    alertSettings.thresholdText = text;
+    alertSettings.thresholdRaw = raw;
+    alertSettings.sound = $('alertSound').checked;
+    try {
+      localStorage.setItem(ALERT_SETTINGS_KEY, JSON.stringify({
+        threshold: text,
+        sound: alertSettings.sound
+      }));
+    } catch (_) {
+      hint.textContent = '本地存储不可用，本次设置只在当前页面生效';
+      hint.className = 'hint err';
+    }
+    void unlockAudioFromGesture();
+    updateAlertSettingsButton();
+    updateNotifyPermission();
+    hint.textContent = '已保存：每个地址达到 ' + text + ' ' + CONFIG.tokenSymbol;
+    hint.className = 'hint ok';
+    closeAlertSettings();
+    kick();
+  }
+
+  function ensureAudioContext() {
+    if (!audioCtx) {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return null;
+      try { audioCtx = new Ctx(); } catch (_) { return null; }
+    }
+    return audioCtx;
+  }
+
+  function waitForAudioRunning(ctx, timeoutMs) {
+    return new Promise(resolve => {
+      if (!ctx) { resolve(false); return; }
+      if (ctx.state === 'running') { resolve(true); return; }
+      let settled = false;
+      let timer = null;
+      const finish = ok => {
+        if (settled) return;
+        settled = true;
+        if (timer) clearTimeout(timer);
+        try { ctx.removeEventListener('statechange', onState); } catch (_) { /* ignore */ }
+        resolve(ok);
+      };
+      const onState = () => {
+        if (ctx.state === 'running') finish(true);
+      };
+      try { ctx.addEventListener('statechange', onState); } catch (_) { /* ignore */ }
+      timer = setTimeout(() => finish(ctx.state === 'running'), timeoutMs);
+      try {
+        const pending = ctx.resume();
+        if (pending && typeof pending.catch === 'function') {
+          pending.catch(() => finish(false));
+        }
+      } catch (_) {
+        finish(false);
+      }
+    });
+  }
+
+  function syncAudioUnlockButton() {
+    const btn = $('enableSoundBtn');
+    if (!btn) return;
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    const running = !!audioCtx && audioCtx.state === 'running';
+    btn.classList.toggle('hidden', !Ctx || !alertSettings.sound || running);
+  }
+
+  function unlockAudioFromGesture() {
+    const ctx = ensureAudioContext();
+    if (!ctx) {
+      syncAudioUnlockButton();
+      return Promise.resolve(false);
+    }
+    if (ctx.state === 'running') {
+      syncAudioUnlockButton();
+      return Promise.resolve(true);
+    }
+    return waitForAudioRunning(ctx, 800).then(ok => {
+      syncAudioUnlockButton();
+      return ok;
+    });
+  }
+
+  function playAudioCheck() {
+    if (!audioCtx || audioCtx.state !== 'running') return;
+    try {
+      if (!alertSoundBuffer) alertSoundBuffer = createAlertLoopBuffer(audioCtx);
+      const src = audioCtx.createBufferSource();
+      const gain = audioCtx.createGain();
+      src.buffer = alertSoundBuffer;
+      src.loop = false;
+      gain.gain.value = 1;
+      src.connect(gain).connect(audioCtx.destination);
+      src.onended = () => {
+        try { gain.disconnect(); } catch (_) { /* ignore */ }
+      };
+      src.start();
+    } catch (_) { /* ignore */ }
+  }
+
+  function enableAlertSound() {
+    alertSettings.sound = true;
+    const checkbox = $('alertSound');
+    if (checkbox) checkbox.checked = true;
+    try {
+      localStorage.setItem(ALERT_SETTINGS_KEY, JSON.stringify({
+        threshold: alertSettings.thresholdText,
+        sound: true
+      }));
+    } catch (_) { /* ignore */ }
+    void unlockAudioFromGesture().then(ok => {
+      syncAudioUnlockButton();
+      if (ok) {
+        playAudioCheck();
+      } else {
+        const btn = $('enableSoundBtn');
+        if (btn) btn.title = '浏览器仍未允许播放，请再点一次或检查站点声音权限';
+      }
+    });
+  }
+
+  function createAlertLoopBuffer(ctx) {
+    const sampleRate = ctx.sampleRate;
+    const duration = 1.2;
+    const frames = Math.floor(sampleRate * duration);
+    const buffer = ctx.createBuffer(1, frames, sampleRate);
+    const data = buffer.getChannelData(0);
+    const beeps = [
+      { start: 0.02, freq: 880, len: 0.16 },
+      { start: 0.24, freq: 1174.66, len: 0.16 },
+      { start: 0.46, freq: 880, len: 0.16 }
+    ];
+    for (const beep of beeps) {
+      const startIdx = Math.floor(beep.start * sampleRate);
+      const len = Math.floor(beep.len * sampleRate);
+      const attack = Math.max(1, Math.floor(0.01 * sampleRate));
+      const release = Math.max(1, Math.floor(0.02 * sampleRate));
+      for (let i = 0; i < len; i++) {
+        const env = Math.min(1, i / attack, (len - i) / release);
+        data[startIdx + i] = Math.sin(2 * Math.PI * beep.freq * i / sampleRate) * env * 0.4;
+      }
+    }
+    return buffer;
+  }
+
+  async function startAlertSoundLoop() {
+    if (!alertSettings.sound) return false;
+    stopAlertSoundLoop();
+    const ctx = ensureAudioContext();
+    if (!ctx) return false;
+    const running = await waitForAudioRunning(ctx, 600);
+    if (!running) return false;
+    try {
+      if (!alertSoundBuffer) alertSoundBuffer = createAlertLoopBuffer(ctx);
+      const src = ctx.createBufferSource();
+      const gain = ctx.createGain();
+      src.buffer = alertSoundBuffer;
+      src.loop = true;
+      gain.gain.value = 1;
+      src.connect(gain).connect(ctx.destination);
+      src.start();
+      alertSoundSource = src;
+      alertSoundGain = gain;
+      return true;
+    } catch (_) {
+      alertSoundSource = null;
+      alertSoundGain = null;
+      return false;
+    }
+  }
+
+  function clearAlertSoundReturnHandler() {
+    if (!alertSoundReturnHandler) return;
+    window.removeEventListener('focus', alertSoundReturnHandler);
+    document.removeEventListener('visibilitychange', alertSoundReturnHandler);
+    alertSoundReturnHandler = null;
+  }
+
+  function keepAlertSoundUntilPageReturns() {
+    clearAlertSoundReturnHandler();
+    alertSoundReturnHandler = () => {
+      if (!document.hidden || document.hasFocus()) {
+        stopAlertSoundLoop();
+      }
+    };
+    window.addEventListener('focus', alertSoundReturnHandler);
+    document.addEventListener('visibilitychange', alertSoundReturnHandler);
+  }
+
+  function stopAlertSoundLoop() {
+    clearAlertSoundReturnHandler();
+    if (!alertSoundSource) return;
+    try { alertSoundSource.stop(); } catch (_) { /* 已经停止 */ }
+    try { alertSoundSource.disconnect(); } catch (_) { /* ignore */ }
+    if (alertSoundGain) {
+      try { alertSoundGain.disconnect(); } catch (_) { /* ignore */ }
+    }
+    alertSoundSource = null;
+    alertSoundGain = null;
+  }
+
+  async function showAlert(title, detail, badge, tag) {
+    let soundStarted = false;
+    try { soundStarted = await startAlertSoundLoop(); } catch (_) { soundStarted = false; }
+    if ('Notification' in window && Notification.permission === 'granted') {
+      try {
+        const n = new Notification(title, { body: detail, tag, renotify: false });
+        n.onclick = () => {
+          window.focus();
+          n.close();
+        };
+      } catch (_) { /* 原生 alert 仍会显示 */ }
+    }
+    // Give the audio thread one buffer before the native dialog blocks the page,
+    // otherwise source.start() can be heard only after the dialog is dismissed.
+    if (soundStarted) {
+      await new Promise(resolve => setTimeout(resolve, 150));
+    }
+    let message = '【' + badge + '】' + title + '\n\n' + detail;
+    if (alertSettings.sound && !soundStarted) {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      message += Ctx
+        ? '\n\n提示音未播放：请点击页面右上角的“启用提示音”，再试一次。'
+        : '\n\n当前浏览器不支持提示音。';
+    }
+    try {
+      window.alert(message);
+    } finally {
+      // A native alert in a background window can be auto-dismissed. Keep the
+      // loop alive until the page regains focus or becomes visible.
+      if (soundStarted && (!document.hasFocus() || document.hidden)) {
+        keepAlertSoundUntilPageReturns();
+      } else {
+        stopAlertSoundLoop();
+      }
+      syncAudioUnlockButton();
+    }
+  }
+
+  // ---------- 下注参考：等额四押参考算法 ----------
+  function fmtBetNum(n, digits = 6) {
+    if (!Number.isFinite(n)) return '--';
+    return n.toLocaleString('en-US', {
+      minimumFractionDigits: 0,
+      maximumFractionDigits: digits
+    });
+  }
+
+  function fmtBetPct(n) {
+    if (!Number.isFinite(n)) return '--';
+    return (n * 100).toFixed(3) + '%';
+  }
+
+  function computeBetSignal(xRaw, roundArg) {
+    const round = roundArg || state.chainRound;
+    if (!round) return null;
+    const x = Number(xRaw) / 1e18;
+    const A = round.roomTotals.map(v => Number(v) / 1e18);
+    const C = Number(round.companionAmount) / 1e18;
+    const total = A.reduce((sum, value) => sum + value, 0);
+    const rows = A.map((a, k) => {
+      const others = total - a;
+      const need = (others + 0.18 * x) / 2.82;
+      const P = 0.94 * (a + x) + C;
+      const S = others + 3 * x + 3 * C;
+      const net = 3 * x * P / S - x;
+      return { k, a, need, net, P, S };
+    });
+    const expectedNet = rows.reduce((sum, row) => sum + row.net, 0) / 4;
+    const expectedRate = expectedNet / (4 * x);
+    const best = rows.reduce((a, b) => (b.net > a.net ? b : a));
+    const edges = rows.filter(row => row.net > 0);
+    return { x, A, C, rows, expectedNet, expectedRate, best, edges };
+  }
+
+  function renderBetSignal() {
+    const btn = $('betSignalBtn');
+    const summary = $('signalSummary');
+    const detail = $('signalDetail');
+    if (!btn || !summary || !detail) return;
+    btn.classList.remove('watch', 'ev', 'err', 'skip');
+
+    if (state.chainRoundError) {
+      btn.textContent = '下注参考：读取失败';
+      btn.classList.add('err');
+      summary.textContent = '链上轮次读取失败，下一轮 3 秒轮询会重试：' + state.chainRoundError;
+      btn.title = summary.textContent;
+      detail.textContent = '无法读取 BattleRoyaleStore.currentRoundId()/roundOf。\n' +
+        '错误：' + state.chainRoundError;
+      return;
+    }
+
+    const round = state.chainRound;
+    if (!round) {
+      btn.textContent = '下注参考：读取中';
+      summary.textContent = '正在读取当前局链上大逃杀轮次（roomRealTotals + companionAmount）…';
+      btn.title = summary.textContent;
+      detail.textContent = '等待 currentRoundId / roundOf 数据。';
+      return;
+    }
+
+    const statusNames = ['NONE', 'OPEN', 'CLOSED', 'CREDITING', 'REFUNDING', 'CREDITED'];
+    const statusText = statusNames[round.status] || ('STATUS ' + round.status);
+    const roundWindow = round.startTime ? fmtRoundRange(round.startTime * 1000) : '--';
+    const aText = round.roomTotals.map((v, i) => 'A' + (i + 1) + '=' + formatUnits(v, 6)).join(' / ');
+    const cText = formatUnits(round.companionAmount, 6);
+    const now = Date.now();
+    const startMs = Number(round.startTime) * 1000;
+    const closeMs = Number(round.closeTime) * 1000;
+    const ready = round.status === 1 && now < closeMs - CONFIG.betCutoffMs;
+    // 每局 5 分钟；开局满 4 分钟后，按钮直接给出最终倾向“下注/跳过”。
+    const finalMinute = round.status === 1 && startMs > 0 && now >= startMs + 4 * 60 * 1000 && now < closeMs;
+    const baseDetail =
+      '合约轮次：#' + round.roundId + '  ' + statusText + '  ' + roundWindow + '（北京时间）\n' +
+      '链上真实下注：' + aText + '\n' +
+      '陪跑本金：C=' + cText + ' ' + CONFIG.tokenSymbol + '（roomTotals 不含 C）\n';
+    const formula =
+      '公式：P_k=0.94(A_k+x)+C；S_k=Σ_{i≠k}(A_i+x)+3C；net_k=3xP_k/S_k−x；E=(1/4)Σ net_k。\n' +
+      '单房临界：A_k > (Σ_{i≠k}A_i + 0.18x)/2.82。\n' +
+      'E>0 才是无条件期望为正；单房临界只表示该房被杀时条件净收益为正。\n' +
+      '数据源：BattleRoyaleStore.roundOf(currentRoundId)，每 3 秒读取；x 为每房下注量。';
+
+    const xRaw = parseUnits($('betSizeInput').value, CONFIG.decimals);
+    const xValid = xRaw && xRaw > 0n;
+    const xWaitText = xValid ? formatUnits(xRaw, 6) + ' ' + CONFIG.tokenSymbol : '无效';
+
+    if (!finalMinute && !ready) {
+      btn.textContent = '等待新局';
+      summary.textContent = '合约轮次 #' + round.roundId + ' · ' + statusText + ' · ' + roundWindow + ' · 当前不接新下注';
+      btn.title = summary.textContent + '\n点击查看参考算法与临界值';
+      detail.textContent = baseDetail + '每房下注：x=' + xWaitText + '（当前轮次非 OPEN 或已进入最后 10 秒）\n' + formula;
+      return;
+    }
+
+    if (!xValid) {
+      btn.textContent = '下注参考：x 无效';
+      btn.classList.add('err');
+      summary.textContent = '每房下注 x 必须是大于 0 的 LYX 数值，最多 18 位小数。';
+      btn.title = summary.textContent;
+      detail.textContent = baseDetail + '每房下注：x 输入无效。\n' + formula;
+      return;
+    }
+
+    const data = computeBetSignal(xRaw);
+    const xText = formatUnits(xRaw, 6);
+    const rowsText = data.rows.map(row => {
+      const mark = row.net > 0 ? ' 已达' : '';
+      return '房' + (row.k + 1) + ' 需>' + fmtBetNum(row.need) + '（现 ' + fmtBetNum(row.a) + '）' + mark;
+    }).join('；');
+    const evText = '总体期望：E=' + (data.expectedNet >= 0 ? '+' : '') + fmtBetNum(data.expectedNet) +
+      ' LYX（总下注 4x=' + fmtBetNum(data.x * 4) + ' LYX，期望率 ' + fmtBetPct(data.expectedRate) +
+      '）；最佳房' + (data.best.k + 1);
+
+    detail.textContent =
+      baseDetail +
+      '每房下注：x=' + xText + ' ' + CONFIG.tokenSymbol + '（四房合计 ' + fmtBetNum(data.x * 4) + ' LYX）\n' +
+      '单房临界（下注前）：' + rowsText + '\n' +
+      evText + '\n' +
+      (finalMinute
+        ? '当前阶段：最后 1 分钟，按钮显示明确结论“' + (data.expectedNet > 0 ? '下注' : '跳过') + '”。\n'
+        : '') +
+      formula;
+
+    if (finalMinute) {
+      const shouldBet = data.expectedNet > 0;
+      btn.textContent = shouldBet ? '下注' : '跳过';
+      btn.classList.add(shouldBet ? 'ev' : 'skip');
+      summary.textContent = '最后 1 分钟明确结论：' + (shouldBet ? '下注' : '跳过') + '。' + evText;
+      btn.title = summary.textContent + '\n点击查看参考算法与临界值';
+      return;
+    }
+
+    if (data.expectedNet > 0) {
+      btn.textContent = '值得下注 · 房' + (data.best.k + 1);
+      btn.classList.add('ev');
+      summary.textContent = evText + '；单房临界：' + rowsText;
+    } else if (data.edges.length) {
+      const edgeRooms = data.edges.map(row => '房' + (row.k + 1)).join('、');
+      btn.textContent = '临界 · ' + edgeRooms;
+      btn.classList.add('watch');
+      summary.textContent = edgeRooms + ' 达到单房临界；若被杀，条件净收益最高 +' +
+        fmtBetNum(data.best.net) + ' LYX；但总体期望 E=' + fmtBetNum(data.expectedNet) +
+        ' LYX（总下注 ' + fmtBetPct(data.expectedRate) + '），未达正期望';
+    } else {
+      btn.textContent = '等待临界';
+      summary.textContent = '未达单房临界；' + evText;
+    }
+    btn.title = summary.textContent + '\n点击查看参考算法与临界值';
+  }
+
+  // ---------- 自动模拟下注 ----------
+  const paperBets = new Map();
+  const trackedPaperRounds = new Map();
+  const paperEvaluating = new Set();
+  const paperAttemptAt = new Map();
+  let paperSettings = { enabled: true };
+  let paperResolving = false;
+  let paperStorageError = null;
+
+  function asFiniteOrNull(value) {
+    if (value === null || value === undefined || value === '') return null;
+    const n = Number(value);
+    return Number.isFinite(n) ? n : null;
+  }
+
+  function loadPaperSettings() {
+    try {
+      const raw = localStorage.getItem(PAPER_AUTO_KEY);
+      if (raw === '0') paperSettings.enabled = false;
+      else if (raw === '1') paperSettings.enabled = true;
+    } catch (_) { /* 默认自动模拟开启 */ }
+    const cb = $('autoPaperEnabled');
+    if (cb) cb.checked = paperSettings.enabled;
+  }
+
+  function savePaperSettings() {
+    try {
+      localStorage.setItem(PAPER_AUTO_KEY, paperSettings.enabled ? '1' : '0');
+    } catch (_) { /* 设置不可写时仍按内存状态运行 */ }
+  }
+
+  function prunePaperBets() {
+    if (paperBets.size <= CONFIG.paperHistoryMax) return false;
+    const keys = Array.from(paperBets.keys()).sort((a, b) => {
+      const ra = paperBets.get(a);
+      const rb = paperBets.get(b);
+      return (ra.startTime || 0) - (rb.startTime || 0) || Number(a) - Number(b);
+    });
+    const excess = keys.length - CONFIG.paperHistoryMax;
+    for (let i = 0; i < excess; i++) paperBets.delete(keys[i]);
+    return true;
+  }
+
+  function savePaperBets() {
+    prunePaperBets();
+    const records = Array.from(paperBets.values()).sort((a, b) => (a.startTime || 0) - (b.startTime || 0));
+    try {
+      localStorage.setItem(PAPER_STORAGE_KEY, JSON.stringify({ version: 1, records }));
+      paperStorageError = null;
+    } catch (_) {
+      paperStorageError = '模拟下注历史写入失败（本地存储已满或被禁用）';
+    }
+    renderPaperPanel();
+  }
+
+  function loadPaperBetsFromStorage() {
+    paperStorageError = null;
+    try {
+      const raw = localStorage.getItem(PAPER_STORAGE_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      const list = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.records) ? parsed.records : []);
+      for (const rec of list) {
+        if (!rec || typeof rec !== 'object') continue;
+        const roundId = String(rec.roundId == null ? '' : rec.roundId);
+        if (!/^\d+$/.test(roundId)) continue;
+        if (rec.decision !== 'bet' && rec.decision !== 'skip') continue;
+        if (!['pending', 'won', 'lost', 'skipped', 'refunded', 'draw'].includes(rec.status)) continue;
+        if (!Array.isArray(rec.Araw) || rec.Araw.length !== CONFIG.burns.length) continue;
+        if (!rec.Araw.every(v => /^\d+$/.test(String(v)))) continue;
+        if (!/^\d+$/.test(String(rec.Craw))) continue;
+        if (!/^\d+$/.test(String(rec.xRaw))) continue;
+        paperBets.set(roundId, {
+          roundId,
+          startTime: Number(rec.startTime) || 0,
+          closeTime: Number(rec.closeTime) || 0,
+          createdAt: Number(rec.createdAt) || 0,
+          decision: rec.decision,
+          status: rec.status,
+          xRaw: String(rec.xRaw),
+          Araw: rec.Araw.map(String),
+          Craw: String(rec.Craw),
+          expectedNet: asFiniteOrNull(rec.expectedNet),
+          expectedRate: asFiniteOrNull(rec.expectedRate),
+          bestRoom: Number.isInteger(rec.bestRoom) ? rec.bestRoom : null,
+          killedRoom: Number.isInteger(rec.killedRoom) ? rec.killedRoom : null,
+          net: asFiniteOrNull(rec.net),
+          settledAt: Number(rec.settledAt) || 0,
+          note: typeof rec.note === 'string' ? rec.note : ''
+        });
+      }
+      if (prunePaperBets()) savePaperBets();
+    } catch (_) {
+      paperStorageError = '模拟下注历史读取失败';
+    }
+  }
+
+  function rememberTrackedPaperRound(round) {
+    if (!round || round.roundId === undefined || round.roundId === null) return;
+    if (round.status !== 1) return;
+    const key = String(round.roundId);
+    if (paperBets.has(key)) return;
+    const closeTime = Number(round.closeTime) || 0;
+    if (!closeTime) return;
+    trackedPaperRounds.set(key, {
+      roundId: round.roundId,
+      startTime: Number(round.startTime) || 0,
+      closeTime
+    });
+    if (trackedPaperRounds.size > 20) {
+      const keys = Array.from(trackedPaperRounds.keys()).sort((a, b) =>
+        trackedPaperRounds.get(a).closeTime - trackedPaperRounds.get(b).closeTime);
+      while (trackedPaperRounds.size > 20) trackedPaperRounds.delete(keys.shift());
+    }
+  }
+
+  function maybeAutoPaperDecisions() {
+    if (!paperSettings.enabled) return;
+    const now = Date.now();
+    for (const [key, info] of Array.from(trackedPaperRounds.entries())) {
+      if (paperBets.has(key) || paperEvaluating.has(key)) continue;
+      const closeMs = info.closeTime * 1000;
+      if (!Number.isFinite(closeMs)) {
+        trackedPaperRounds.delete(key);
+        continue;
+      }
+      if (now > closeMs + 60000) {
+        trackedPaperRounds.delete(key);
+        continue;
+      }
+      if (now < closeMs - CONFIG.betCutoffMs) continue;
+      if (now - (paperAttemptAt.get(key) || 0) < 1500) continue;
+      paperAttemptAt.set(key, now);
+      void evaluatePaperRound(info);
+    }
+  }
+
+  async function evaluatePaperRound(info) {
+    const key = String(info.roundId);
+    if (paperEvaluating.has(key) || paperBets.has(key)) return;
+    paperEvaluating.add(key);
+    const xRaw = parseUnits($('betSizeInput').value, CONFIG.decimals);
+    try {
+      const round = await fetchBattleRoundById(info.roundId);
+      if (paperBets.has(key)) return;
+      if (round.status !== 1 && round.status !== 2) {
+        trackedPaperRounds.delete(key);
+        return;
+      }
+      if (!round.closeTime) return;
+      const now = Date.now();
+      if (now < round.closeTime * 1000 - CONFIG.betCutoffMs) return;
+      if (now > round.closeTime * 1000 + 10000) return;
+      const data = xRaw && xRaw > 0n ? computeBetSignal(xRaw, round) : null;
+      let record;
+      if (!data) {
+        record = {
+          roundId: key,
+          startTime: Number(round.startTime) || 0,
+          closeTime: Number(round.closeTime) || 0,
+          createdAt: now,
+          decision: 'skip',
+          status: 'skipped',
+          xRaw: xRaw ? xRaw.toString() : '0',
+          Araw: round.roomTotals.map(String),
+          Craw: String(round.companionAmount),
+          expectedNet: null,
+          expectedRate: null,
+          bestRoom: null,
+          killedRoom: null,
+          net: null,
+          settledAt: now,
+          note: 'x 无效'
+        };
+      } else {
+        const bet = data.expectedNet > 0;
+        record = {
+          roundId: key,
+          startTime: Number(round.startTime) || 0,
+          closeTime: Number(round.closeTime) || 0,
+          createdAt: now,
+          decision: bet ? 'bet' : 'skip',
+          status: bet ? 'pending' : 'skipped',
+          xRaw: xRaw.toString(),
+          Araw: round.roomTotals.map(String),
+          Craw: String(round.companionAmount),
+          expectedNet: data.expectedNet,
+          expectedRate: data.expectedRate,
+          bestRoom: bet ? data.best.k : null,
+          killedRoom: null,
+          net: null,
+          settledAt: bet ? null : now,
+          note: bet ? '' : 'E≤0'
+        };
+      }
+      paperBets.set(key, record);
+      savePaperBets();
+      if (record.decision === 'bet') void resolvePaperBets();
+    } catch (_) {
+      // 网络失败时保留 tracked round，下一次时钟检查再试。
+    } finally {
+      paperEvaluating.delete(key);
+    }
+  }
+
+  async function resolvePaperBets() {
+    if (paperResolving) return;
+    paperResolving = true;
+    let changed = false;
+    try {
+      for (const rec of Array.from(paperBets.values())) {
+        if (rec.status !== 'pending') continue;
+        try {
+          const round = await fetchBattleRoundById(BigInt(rec.roundId));
+          if (round.status === 4) {
+            rec.status = 'refunded';
+            rec.net = 0;
+            rec.settledAt = Date.now();
+            rec.note = '本轮退款';
+            changed = true;
+            continue;
+          }
+          if ((round.status === 3 || round.status === 5) &&
+              Number.isInteger(round.killedRoom) && round.killedRoom >= 0 && round.killedRoom < CONFIG.burns.length) {
+            const data = computeBetSignal(BigInt(rec.xRaw), {
+              roomTotals: rec.Araw.map(v => BigInt(v)),
+              companionAmount: BigInt(rec.Craw)
+            });
+            const row = data.rows[round.killedRoom];
+            rec.killedRoom = round.killedRoom;
+            rec.net = row.net;
+            rec.status = row.net > 0 ? 'won' : (row.net < 0 ? 'lost' : 'draw');
+            rec.settledAt = Date.now();
+            changed = true;
+          }
+        } catch (_) { /* 下一个轮询重试 */ }
+      }
+    } finally {
+      paperResolving = false;
+      if (changed) savePaperBets();
+    }
+  }
+
+  function fmtSignedBet(n, digits = 4) {
+    if (!Number.isFinite(n)) return '--';
+    return (n > 0 ? '+' : '') + fmtBetNum(n, digits);
+  }
+
+  function paperResultLabel(rec) {
+    if (rec.status === 'won') return '胜';
+    if (rec.status === 'lost') return '负';
+    if (rec.status === 'pending') return '待结算';
+    if (rec.status === 'refunded') return '退款';
+    if (rec.status === 'draw') return '平';
+    return '跳过';
+  }
+
+  function paperResultClass(rec) {
+    if (rec.status === 'won') return 'win';
+    if (rec.status === 'lost') return 'loss';
+    if (rec.status === 'pending') return 'pending';
+    if (rec.status === 'draw') return 'draw';
+    return 'skip';
+  }
+
+  function renderPaperPanel() {
+    const tbody = $('paperBody');
+    const table = $('paperTable');
+    const empty = $('paperEmpty');
+    const summary = $('paperSummary');
+    const count = $('paperCount');
+    const status = $('paperStatus');
+    if (!tbody || !table || !empty || !summary || !count || !status) return;
+
+    const records = Array.from(paperBets.values()).sort((a, b) =>
+      (b.startTime || 0) - (a.startTime || 0) || Number(b.roundId) - Number(a.roundId));
+    count.textContent = records.length + ' 局';
+
+    const placed = records.filter(r => r.decision === 'bet').length;
+    const wins = records.filter(r => r.status === 'won').length;
+    const losses = records.filter(r => r.status === 'lost').length;
+    const pending = records.filter(r => r.status === 'pending').length;
+    const skipped = records.filter(r => r.status === 'skipped').length;
+    const refunded = records.filter(r => r.status === 'refunded').length;
+    const draws = records.filter(r => r.status === 'draw').length;
+    const settled = wins + losses;
+    const winRate = settled ? (wins / settled * 100).toFixed(2) + '%' : '--';
+    const totalNet = records.reduce((sum, r) => sum + (Number.isFinite(r.net) ? r.net : 0), 0);
+    summary.textContent = records.length
+      ? '已观察 ' + records.length + ' 局 · 模拟下注 ' + placed + ' 局 · 胜 ' + wins + ' / 负 ' + losses +
+        (draws ? ' / 平 ' + draws : '') + ' · 待结算 ' + pending + ' · 跳过 ' + skipped +
+        (refunded ? ' · 退款 ' + refunded : '') + ' · 胜率 ' + winRate +
+        ' · 累计净收益 ' + fmtSignedBet(totalNet, 4) + ' ' + CONFIG.tokenSymbol +
+        '（胜率=胜/(胜+负)）'
+      : '尚无模拟记录；每个合约轮次进入最后 10 秒时自动判断，E>0 则按当前 x 四房等额模拟下注，否则跳过。';
+
+    status.className = 'muted' + (paperStorageError ? ' err' : '');
+    status.textContent = paperStorageError || (paperSettings.enabled ? '自动模拟中' : '自动模拟已暂停');
+    status.title = paperStorageError || '仅模拟记录，不广播交易；每 250ms 检查最后 10 秒窗口';
+
+    if (!records.length) {
+      table.style.display = 'none';
+      empty.style.display = '';
+      return;
+    }
+    table.style.display = '';
+    empty.style.display = 'none';
+    tbody.textContent = '';
+
+    const frag = document.createDocumentFragment();
+    for (const rec of records) {
+      const tr = document.createElement('tr');
+      tr.title = '合约轮次 #' + rec.roundId +
+        (rec.expectedRate !== null ? '；期望率 ' + fmtBetPct(rec.expectedRate) : '') +
+        (rec.note ? '；' + rec.note : '');
+
+      const roundTd = document.createElement('td');
+      roundTd.className = 'mono muted';
+      roundTd.textContent = '#' + rec.roundId;
+      tr.appendChild(roundTd);
+
+      const timeTd = document.createElement('td');
+      timeTd.className = 'mono muted';
+      timeTd.textContent = rec.startTime ? fmtRoundRange(rec.startTime * 1000) : '--';
+      tr.appendChild(timeTd);
+
+      const decisionTd = document.createElement('td');
+      decisionTd.textContent = rec.decision === 'bet' ? '下注' : '跳过';
+      tr.appendChild(decisionTd);
+
+      const xTd = document.createElement('td');
+      xTd.className = 'num mono';
+      xTd.textContent = formatUnits(BigInt(rec.xRaw), 6);
+      tr.appendChild(xTd);
+
+      const resultTd = document.createElement('td');
+      resultTd.className = 'mono ' + paperResultClass(rec);
+      resultTd.textContent = paperResultLabel(rec);
+      tr.appendChild(resultTd);
+
+      const killedTd = document.createElement('td');
+      killedTd.className = 'mono muted';
+      killedTd.textContent = rec.killedRoom !== null && rec.killedRoom >= 0 ? '房' + (rec.killedRoom + 1) : '--';
+      tr.appendChild(killedTd);
+
+      const netTd = document.createElement('td');
+      netTd.className = 'num mono ' + (Number.isFinite(rec.net) ? paperResultClass(rec) : 'muted');
+      netTd.textContent = Number.isFinite(rec.net) ? fmtSignedBet(rec.net, 4) : '--';
+      tr.appendChild(netTd);
+
+      const evTd = document.createElement('td');
+      evTd.className = 'num mono muted';
+      evTd.textContent = Number.isFinite(rec.expectedNet) ? fmtSignedBet(rec.expectedNet, 4) : '--';
+      evTd.title = Number.isFinite(rec.expectedRate) ? '期望率 ' + fmtBetPct(rec.expectedRate) : '';
+      tr.appendChild(evTd);
+
+      frag.appendChild(tr);
+    }
+    tbody.appendChild(frag);
+  }
+
+  function maybeNotifyAllReached(agg) {
+    if (!state.initialized || state.error) return;
+    const threshold = alertSettings.thresholdRaw;
+    if (!threshold || threshold <= 0n) return;
+    if (!CONFIG.burns.every(addr => (agg.per.get(addr)?.raw || 0n) >= threshold)) return;
+    const key = state.roundStart + ':' + threshold.toString();
+    if (key === lastAlertKey) return;
+    lastAlertKey = key;
+    try { localStorage.setItem(ALERT_NOTIFIED_KEY, key); } catch (_) { /* ignore */ }
+    const lines = CONFIG.burns.map(addr => {
+      const item = agg.per.get(addr);
+      return shortAddr(addr) + '：' + formatUnits(item.raw, 6) + ' ' + CONFIG.tokenSymbol + '（' + item.count + ' 笔）';
+    });
+    const detail = '北京时间 ' + fmtRoundRange(state.roundStart) + ' 局\n' +
+      '4 个地址本局外部转入均已达到 ' + alertSettings.thresholdText + ' ' + CONFIG.tokenSymbol + '\n\n' +
+      lines.join('\n');
+    void showAlert('LYX 黑洞地址转入达标', detail, '4 个地址均达标', 'lyx-alert-' + state.roundStart + '-' + threshold.toString()).catch(() => {});
+  }
+
+  function testAlert() {
+    let thresholdText = $('alertThreshold').value.trim();
+    if (parseUnits(thresholdText, CONFIG.decimals) === null || parseUnits(thresholdText, CONFIG.decimals) <= 0n) {
+      thresholdText = alertSettings.thresholdText;
+    }
+    const detail = '这是一次测试提醒。\n当前阈值：每个地址 ' + thresholdText + ' ' + CONFIG.tokenSymbol +
+      '\n触发条件：4 个监测地址本局外部转入都达到该数值\n时间：' + fmtBJTime(Date.now()) + '（北京时间）';
+    void showAlert('LYX 转入提醒测试', detail, '测试提醒', 'lyx-alert-test').catch(() => {});
+  }
+
+  function render() {
+    const agg = aggregate();
+
+    $('totalAmount').textContent = formatUnits(agg.totalRaw, 6);
+    $('totalExact').textContent = agg.totalCount > 0
+      ? '精确值 ' + formatFull(agg.totalRaw) + ' ' + CONFIG.tokenSymbol
+      : '本局暂无转入';
+    $('totalCount').textContent = agg.totalCount.toLocaleString('en-US');
+
+    let active = 0;
+    CONFIG.burns.forEach((addr, i) => {
+      const item = agg.per.get(addr);
+      if (item.count > 0) active++;
+      const companion = agg.companion.get(addr) || { raw: 0n, count: 0 };
+      const ref = cardRefs[i];
+      if (!ref) return;
+      ref.amount.textContent = formatUnits(item.raw, 6);
+      ref.amount.title = '外部转入 ' + formatFull(item.raw) + ' ' + CONFIG.tokenSymbol +
+        '\n陪跑利润 ' + formatFull(companion.raw) + ' ' + CONFIG.tokenSymbol;
+      ref.breakdown.textContent = '陪跑利润 ' + formatUnits(companion.raw, 6);
+      ref.breakdown.title = '陪跑利润 ' + formatFull(companion.raw) + ' ' + CONFIG.tokenSymbol;
+      ref.count.textContent = '外部 ' + item.count + ' 笔';
+      ref.last.textContent = item.lastTs ? '最近外部 ' + fmtBJTime(item.lastTs) : '最近外部 --';
+    });
+    $('activeCount').textContent = String(active);
+
+    renderStatus();
+    renderBetSignal();
+    $('lastUpdate').textContent = state.lastUpdate
+      ? '更新于 ' + fmtBJTime(state.lastUpdate) + '（每 ' + (CONFIG.pollMs / 1000) + 's）'
+      : '等待首次更新';
+    renderTable();
+    renderHistoryStatus();
+    if (historyTableDirty) {
+      renderHistoryTable();
+      historyTableDirty = false;
+    }
+    renderPaperPanel();
+    maybeNotifyAllReached(agg);
+  }
+
+  function renderClock() {
+    const now = Date.now();
+    const { start, end } = roundBounds(now);
+    $('bjClock').textContent = fmtBJTime(now);
+    const p = bjParts(now);
+    $('bjDate').textContent = p.y + '-' + pad2(p.mo) + '-' + pad2(p.d) + ' 北京时间';
+    const roundText = fmtRoundHM(start) + '–' + fmtRoundHM(end);
+    $('roundLabel').textContent = roundText;
+    $('footRound').textContent = roundText;
+    const remain = Math.max(0, end - now);
+    $('countdown').textContent = pad2(Math.floor(remain / 60000)) + ':' + pad2(Math.floor((remain % 60000) / 1000));
+    if (start !== state.roundStart) kick();
+    maybeAutoPaperDecisions();
+  }
+
+  // ---------- 主循环 ----------
+  let wakeUp = null;
+  let kickFlag = false;
+
+  function kick() {
+    kickFlag = true;
+    if (wakeUp) {
+      kickFlag = false;
+      const fn = wakeUp;
+      wakeUp = null;
+      fn();
+    }
+  }
+
+  function wait(ms) {
+    if (kickFlag) {
+      kickFlag = false;
+      return Promise.resolve();
+    }
+    return new Promise(resolve => {
+      let settled = false;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        if (wakeUp === finish) wakeUp = null;
+        resolve();
+      };
+      const timer = setTimeout(finish, ms);
+      wakeUp = finish;
+    });
+  }
+
+  async function loop() {
+    for (;;) {
+      const startedAt = performance.now();
+      await tick();
+      const now = Date.now();
+      const { end } = roundBounds(now);
+      const toBoundary = Math.max(0, end - now);
+      let delay = Math.max(500, CONFIG.pollMs - (performance.now() - startedAt));
+      if (toBoundary + 80 < delay) delay = toBoundary + 80;
+      await wait(delay);
+    }
+  }
+
+  // ---------- 事件 / 初始化 ----------
+  function applyRpcInput() {
+    const hint = $('rpcHint');
+    const urls = $('rpcInput').value
+      .split(/\r?\n/)
+      .map(s => s.trim())
+      .filter(s => /^https?:\/\//i.test(s));
+    const unique = Array.from(new Set(urls));
+    if (!unique.length) {
+      hint.textContent = '至少填写一个 http(s) RPC 地址';
+      hint.className = 'hint err';
+      return;
+    }
+    try {
+      localStorage.setItem(RPC_STORAGE_KEY, JSON.stringify(unique));
+    } catch (_) { /* ignore */ }
+    endpoints = unique.map(makeEndpoint);
+    preferredIndex = 0;
+    hint.textContent = '已应用 ' + unique.length + ' 个数据源';
+    hint.className = 'hint ok';
+    kick();
+  }
+
+  function resetRpcInput() {
+    try { localStorage.removeItem(RPC_STORAGE_KEY); } catch (_) { /* ignore */ }
+    endpoints = CONFIG.defaultEndpoints.map(e => makeEndpoint(e.url));
+    preferredIndex = 0;
+    $('rpcInput').value = endpoints.map(ep => ep.url).join('\n');
+    const hint = $('rpcHint');
+    hint.textContent = '已恢复默认数据源';
+    hint.className = 'hint ok';
+    kick();
+  }
+
+  function bindEvents() {
+    $('refreshBtn').addEventListener('click', () => kick());
+    $('betSignalBtn').addEventListener('click', () => {
+      const details = $('signalDetails');
+      if (!details) return;
+      details.open = true;
+      details.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    });
+    $('betSizeInput').addEventListener('input', () => render());
+    $('autoPaperEnabled').addEventListener('change', () => {
+      paperSettings.enabled = $('autoPaperEnabled').checked;
+      savePaperSettings();
+      renderPaperPanel();
+      maybeAutoPaperDecisions();
+    });
+    $('applyRpc').addEventListener('click', applyRpcInput);
+    $('resetRpc').addEventListener('click', resetRpcInput);
+    $('enableSoundBtn').addEventListener('click', enableAlertSound);
+    $('alertSettingsBtn').addEventListener('click', openAlertSettings);
+    $('alertSettingsClose').addEventListener('click', closeAlertSettings);
+    $('saveAlertSettings').addEventListener('click', saveAlertSettings);
+    $('testAlertBtn').addEventListener('click', testAlert);
+    $('requestNotifyBtn').addEventListener('click', async () => {
+      const perm = await requestNotifyPermission();
+      if (perm === 'denied') {
+        $('alertSettingsHint').textContent = '浏览器已禁止通知，请在站点设置中允许通知';
+        $('alertSettingsHint').className = 'hint err';
+      }
+    });
+    $('alertSettingsModal').addEventListener('click', e => {
+      if (e.target === $('alertSettingsModal')) closeAlertSettings();
+    });
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape') closeAlertSettings();
+    });
+    document.addEventListener('pointerdown', () => {
+      void unlockAudioFromGesture();
+    }, { passive: true });
+    document.addEventListener('keydown', () => {
+      void unlockAudioFromGesture();
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) {
+        updateNotifyPermission();
+      }
+    });
+  }
+
+  function init() {
+    $('tokenAddr').textContent = CONFIG.token;
+    $('tokenLink').href = CONFIG.explorer.token + CONFIG.token;
+    $('tokenMeta').textContent = CONFIG.tokenName + ' · ' + CONFIG.decimals + ' decimals';
+    $('cfgToken').textContent = CONFIG.token;
+    $('pollLabel').textContent = String(CONFIG.pollMs / 1000);
+
+    loadEndpoints();
+    $('rpcInput').value = endpoints.map(ep => ep.url).join('\n');
+    loadHistoryFromStorage();
+    loadPaperSettings();
+    loadPaperBetsFromStorage();
+    buildCards();
+    loadAlertSettings();
+
+    const rb = roundBounds(Date.now());
+    state.roundStart = rb.start;
+    state.roundEnd = rb.end;
+
+    bindEvents();
+    renderClock();
+    render();
+    setInterval(renderClock, 250);
+    loop();
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>
