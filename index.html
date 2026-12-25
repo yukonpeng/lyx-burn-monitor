@@ -172,6 +172,9 @@
   .check-row { display: flex; align-items: center; gap: 8px; margin-top: 14px; color: #c6d4e5; font-size: 13px; cursor: pointer; }
   .notify-perm { margin-top: 14px; padding: 10px 12px; background: rgba(255,255,255,.03); border: 1px solid var(--line); border-radius: 9px; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
   .notify-perm span { font-size: 12px; color: var(--muted); }
+  .alert-rule-card { margin-top: 8px; padding: 12px; background: rgba(94, 234, 212, .05); border: 1px solid rgba(94, 234, 212, .22); border-radius: 10px; }
+  .alert-rule-main { font-family: var(--mono); font-size: 13px; color: var(--text); font-weight: 700; margin-bottom: 6px; }
+  .alert-rule-card .hint { margin: 0; line-height: 1.7; color: var(--muted); }
   .alert-badge { display: inline-block; color: var(--accent); background: rgba(240,185,11,.12); border: 1px solid rgba(240,185,11,.25); border-radius: 999px; padding: 2px 8px; font-size: 11px; margin-bottom: 10px; }
   .alert-detail { white-space: pre-line; color: #dbe7f5; font-size: 13px; line-height: 1.85; margin: 10px 0 6px; }
 
@@ -223,7 +226,7 @@
         <div class="clock-actions">
           <button class="btn signal" id="betSignalBtn" type="button" title="当前局下注参考算法">下注参考：等待数据</button>
           <button class="btn primary" id="enableSoundBtn" type="button" title="浏览器要求一次点击后才能自动播放提示音">启用提示音</button>
-          <button class="btn" id="alertSettingsBtn" type="button" title="转入提醒设置">设置</button>
+          <button class="btn" id="alertSettingsBtn" type="button" title="策略提醒设置">设置</button>
         </div>
       </div>
       <div class="clock-date" id="bjDate">--</div>
@@ -405,16 +408,19 @@
   <div class="modal-backdrop hidden" id="alertSettingsModal" role="dialog" aria-modal="true" aria-labelledby="alertSettingsTitle">
     <div class="modal-card">
       <div class="modal-head">
-        <h2 id="alertSettingsTitle">转入提醒设置</h2>
+        <h2 id="alertSettingsTitle">策略提醒设置</h2>
         <button class="modal-close" id="alertSettingsClose" type="button" aria-label="关闭设置">×</button>
       </div>
       <div class="modal-body">
-        <label class="lbl" for="alertThreshold">每个地址本局外部转入达到（LYX）</label>
-        <div class="input-row">
-          <input id="alertThreshold" type="number" min="0.000001" step="0.000001" value="150" inputmode="decimal" autocomplete="off">
-          <span class="unit">LYX</span>
+        <div class="lbl">当前提醒规则：按机器人策略提醒</div>
+        <div class="alert-rule-card">
+          <div class="alert-rule-main" id="alertStrategyPreview">当前策略：读取中…</div>
+          <p class="hint">只按机器人当前启用的策略判断：策略1 = 四房等额，策略2 = 动态三房（bestWin / bestEV / fixed）。在机器人决策窗口内，策略给出下注信号（E &gt; minExpectedNetLyx），或机器人实际提交/确认订单时，循环播放提示音并弹出浏览器原生提醒窗口；确认弹窗后声音停止。跳过不提醒；同一局同一策略只提醒一次。原来的“按达到数量提醒”已移除。</p>
         </div>
-        <p class="hint">4 个监测地址在本局的外部转入量都达到该数值时，循环播放提示音并弹出浏览器原生提醒窗口；确认弹窗后声音停止。阈值只统计外部地址转入，不含陪跑利润。达到数值即触发，不依赖标签页是否在前台，当前页面打开时也会提醒。浏览器要求页面先有一次点击才能自动播放声音，如果右上角显示“启用提示音”，点一次即可；之后每局自动提醒都会响。原生弹窗不需要通知权限；如已开启系统通知也会同步发送。每个局次在同一阈值下只提醒一次。</p>
+        <label class="check-row">
+          <input type="checkbox" id="alertEnabled" checked>
+          <span>启用按策略提醒</span>
+        </label>
         <label class="check-row">
           <input type="checkbox" id="alertSound" checked>
           <span>提醒时循环播放声音，确认弹窗后停止</span>
@@ -478,7 +484,6 @@
     historyBackfillRounds: 10,
     historyMax: 10,
     paperHistoryMax: 50,
-    alertDefaultThreshold: '150',
     killValueTolerance: 1000000n, // wei; 1e-12 LYX，容忍分账取整产生的 dust 差额
     reorgOverlap: 120,
     requestTimeoutMs: 9000,
@@ -506,14 +511,14 @@
 
   const RPC_STORAGE_KEY = 'lyxBurnRpcEndpoints';
   const HISTORY_STORAGE_KEY = 'lyxBurnRoundHistoryV2';
-  const ALERT_SETTINGS_KEY = 'lyxBurnAlertSettingsV1';
-  const ALERT_NOTIFIED_KEY = 'lyxBurnAlertLastNotifiedV1';
+  const ALERT_SETTINGS_KEY = 'lyxBurnStrategyAlertSettingsV1';
+  const ALERT_NOTIFIED_KEY = 'lyxBurnStrategyAlertLastNotifiedV1';
   const PAPER_STORAGE_KEY = 'lyxBurnPaperBetsV1';
   const PAPER_AUTO_KEY = 'lyxBurnPaperAutoV1';
   const REAL_BETS_STORAGE_KEY = 'lyxBurnRealBetsV2';
   const BOT_META_STORAGE_KEY = 'lyxBurnBotMetaV1';
   const HISTORY_FILTER_KEY = 'lyxBurnHistoryFilterV1';
-  const BOT_STATUS_URL = 'http://127.0.0.1:47821/state';
+  const BOT_STATUS_URL = location.port === '47821' ? '/state' : 'http://127.0.0.1:47821/state';
   const BOT_STATUS_TIMEOUT_MS = 1800;
   const realBets = new Map();
   let botStatus = { connected: false, lastFetchAt: 0, error: null, config: null, state: null };
@@ -1640,10 +1645,9 @@
     tbody.appendChild(frag);
   }
 
-  // ---------- 达标提醒 ----------
+  // ---------- 策略提醒 ----------
   let alertSettings = {
-    thresholdText: CONFIG.alertDefaultThreshold,
-    thresholdRaw: parseUnits(CONFIG.alertDefaultThreshold, CONFIG.decimals),
+    enabled: true,
     sound: true
   };
   let lastAlertKey = '';
@@ -1657,30 +1661,33 @@
     try {
       const saved = JSON.parse(localStorage.getItem(ALERT_SETTINGS_KEY) || 'null');
       if (saved && typeof saved === 'object') {
-        const text = String(saved.threshold == null ? '' : saved.threshold).trim();
-        const parsed = parseUnits(text, CONFIG.decimals);
-        if (parsed !== null && parsed > 0n) {
-          alertSettings.thresholdText = text;
-          alertSettings.thresholdRaw = parsed;
-        }
+        if (typeof saved.enabled === 'boolean') alertSettings.enabled = saved.enabled;
         if (typeof saved.sound === 'boolean') alertSettings.sound = saved.sound;
       }
-    } catch (_) { /* 使用默认 150 */ }
+    } catch (_) { /* 使用默认：启用策略提醒 */ }
     try {
       lastAlertKey = localStorage.getItem(ALERT_NOTIFIED_KEY) || '';
     } catch (_) {
       lastAlertKey = '';
     }
-    $('alertThreshold').value = alertSettings.thresholdText;
+    $('alertEnabled').checked = alertSettings.enabled;
     $('alertSound').checked = alertSettings.sound;
     updateAlertSettingsButton();
     updateNotifyPermission();
     syncAudioUnlockButton();
   }
 
+  function strategyAlertRuleText() {
+    if (!botStatus.config) return '当前策略：等待本地机器人配置（默认策略1 · 四房等额）';
+    return '当前策略：' + strategyTitle(botStatus.config) +
+      ' · 每房 ' + botStatus.config.xLyx + ' LYX · 门槛 E > ' + botStatus.config.minExpectedNetLyx + ' LYX';
+  }
+
   function updateAlertSettingsButton() {
     const btn = $('alertSettingsBtn');
-    if (btn) btn.title = '转入提醒设置 · 每个地址达标 ' + alertSettings.thresholdText + ' ' + CONFIG.tokenSymbol;
+    if (btn) btn.title = '策略提醒设置 · 按机器人当前策略提醒';
+    const preview = $('alertStrategyPreview');
+    if (preview) preview.textContent = strategyAlertRuleText();
   }
 
   function updateNotifyPermission() {
@@ -1723,13 +1730,14 @@
   }
 
   function openAlertSettings() {
-    $('alertThreshold').value = alertSettings.thresholdText;
+    $('alertEnabled').checked = alertSettings.enabled;
     $('alertSound').checked = alertSettings.sound;
     $('alertSettingsHint').textContent = '';
     $('alertSettingsHint').className = 'hint';
+    updateAlertSettingsButton();
     updateNotifyPermission();
     $('alertSettingsModal').classList.remove('hidden');
-    setTimeout(() => $('alertThreshold').focus(), 0);
+    setTimeout(() => $('alertEnabled').focus(), 0);
   }
 
   function closeAlertSettings() {
@@ -1738,20 +1746,12 @@
 
   function saveAlertSettings() {
     const hint = $('alertSettingsHint');
-    const text = $('alertThreshold').value.trim();
-    const raw = parseUnits(text, CONFIG.decimals);
-    if (raw === null || raw <= 0n) {
-      hint.textContent = '请输入大于 0、最多 18 位小数的数量';
-      hint.className = 'hint err';
-      $('alertThreshold').focus();
-      return;
-    }
-    alertSettings.thresholdText = text;
-    alertSettings.thresholdRaw = raw;
+    alertSettings.enabled = $('alertEnabled').checked;
     alertSettings.sound = $('alertSound').checked;
     try {
       localStorage.setItem(ALERT_SETTINGS_KEY, JSON.stringify({
-        threshold: text,
+        version: 2,
+        enabled: alertSettings.enabled,
         sound: alertSettings.sound
       }));
     } catch (_) {
@@ -1761,7 +1761,9 @@
     void unlockAudioFromGesture();
     updateAlertSettingsButton();
     updateNotifyPermission();
-    hint.textContent = '已保存：每个地址达到 ' + text + ' ' + CONFIG.tokenSymbol;
+    hint.textContent = alertSettings.enabled
+      ? '已保存：按当前机器人策略提醒，同一局同一策略只提醒一次'
+      : '已保存：策略提醒已关闭';
     hint.className = 'hint ok';
     closeAlertSettings();
     kick();
@@ -1852,7 +1854,8 @@
     if (checkbox) checkbox.checked = true;
     try {
       localStorage.setItem(ALERT_SETTINGS_KEY, JSON.stringify({
-        threshold: alertSettings.thresholdText,
+        version: 2,
+        enabled: alertSettings.enabled,
         sound: true
       }));
     } catch (_) { /* ignore */ }
@@ -2197,7 +2200,10 @@
     const rowsText = data.rows.map(row => {
       if (data.strategy === 'strategy1') {
         const mark = row.net > 0 ? ' 已达' : '';
-        return '房' + (row.k + 1) + ' 需>' + fmtBetNum(row.need) + '（现 ' + fmtBetNum(row.a) + '）→ ' +
+        const need = row.need !== null && row.need !== undefined
+          ? row.need
+          : ((data.A.reduce((sum, value) => sum + value, 0) - row.a + 0.18 * row.alloc) / 2.82);
+        return '房' + (row.k + 1) + ' 需>' + fmtBetNum(need) + '（现 ' + fmtBetNum(row.a) + '）→ ' +
           fmtSignedBet(row.net) + ' LYX' + mark;
       }
       return '房' + (row.k + 1) + ' 被杀 → ' + fmtSignedBet(row.net) + ' LYX';
@@ -2754,10 +2760,12 @@
       botStatus.config = normalizeBotConfig(payload.config) || botStatus.config;
       botStatus.state = payload.state;
       applyBotConfigToInput();
+      updateAlertSettingsButton();
       mergeRealBetsFromBotState(payload.state);
       saveBotMeta();
       renderPaperPanel();
       renderBetSignal();
+      maybeNotifyStrategyAlert();
       return true;
     } catch (err) {
       botStatus.connected = false;
@@ -2946,9 +2954,10 @@
 
     const errText = paperStorageError || botStorageError;
     status.className = 'muted' + (errText ? ' err' : '');
-    status.textContent = errText || ((botStatus.connected ? '机器人已连接' : '机器人未连接') +
+    status.textContent = errText || ((botStatus.connected ? '机器人已连接' : '机器人未连接 · 本机看板 127.0.0.1:47821') +
       ' · ' + (paperSettings.enabled ? '自动模拟中' : '自动模拟已暂停'));
     status.title = errText || ('只读：机器人状态读取自 ' + BOT_STATUS_URL + '；页面不签名、不广播交易' +
+      '；本机实时看板 http://127.0.0.1:47821/' +
       (botStatus.error ? '；连接错误：' + botStatus.error : ''));
 
     if (!records.length) {
@@ -3049,33 +3058,159 @@
     tbody.appendChild(frag);
   }
 
-  function maybeNotifyAllReached(agg) {
+  function strategyAlertKey(roundId, strategy, selection, excludeRoom) {
+    return 'strategy-alert:' + roundId + ':' + strategy + ':' + (selection || '') + ':' + (excludeRoom || 0);
+  }
+
+  function strategyAlertName(strategy, selection, excludeRoom) {
+    if (strategy !== 'strategy2') return strategyTitle({ strategy: 'strategy1' });
+    const chosen = ['bestWin', 'bestEV', 'fixed'].includes(selection) ? selection : 'bestWin';
+    const base = strategyTitle({ strategy: 'strategy2', strategy2: { selection: chosen } });
+    return base + (excludeRoom ? ' · 排除房' + excludeRoom : '');
+  }
+
+  function findStrategyAlertOrder(roundId) {
+    const rounds = botStatus.state && botStatus.state.rounds;
+    if (!rounds || typeof rounds !== 'object') return null;
+    const rec = rounds[String(roundId)];
+    if (!rec || typeof rec !== 'object') return null;
+    const status = String(rec.status || '');
+    const txs = Array.isArray(rec.txs) ? rec.txs : [];
+    const acceptedTx = txs.some(t => t && t.hash && ['sent', 'confirmed'].includes(String(t.status || '')));
+    if (!['sending', 'confirmed', 'partial', 'paper'].includes(status) && !acceptedTx) return null;
+    const allocations = normalizeAllocations(rec.allocations).filter(item => BigInt(item.amountRaw) > 0n);
+    if (!allocations.length) return null;
+    return { rec, allocations, txs };
+  }
+
+  function buildStrategyOrderAlert(round, order) {
+    const { rec, allocations, txs } = order;
+    const strategy = rec.strategy === 'strategy2' ? 'strategy2' : 'strategy1';
+    const selection = strategy === 'strategy2' ? (rec.strategy2Selection || 'bestWin') : null;
+    const excluded = Number.isInteger(rec.excludedRoom) ? rec.excludedRoom : null;
+    const name = strategyAlertName(strategy, selection, excluded);
+    const sorted = allocations.slice().sort((a, b) => a.roomIndex - b.roomIndex);
+    const roomText = sorted.map(item => '房' + (item.roomIndex + 1)).join(' / ');
+    const totalStakeRaw = sorted.reduce((sum, item) => sum + BigInt(item.amountRaw), 0n);
+    const xRaw = /^\d+$/.test(String(rec.xRaw)) ? BigInt(rec.xRaw) : BigInt(sorted[0].amountRaw);
+    const eNet = asFiniteOrNull(rec.expectedNetLyx);
+    const eRate = asFiniteOrNull(rec.expectedRate);
+    const wp = asFiniteOrNull(rec.winProbability);
+    const status = String(rec.status || '');
+    let statusText = '机器人已提交订单';
+    if (status === 'sending') statusText = '机器人已提交订单，等待确认';
+    else if (status === 'confirmed') statusText = '机器人已确认下单';
+    else if (status === 'partial') statusText = '机器人部分成交';
+    else if (status === 'paper') statusText = '纸面策略已触发（paper 模式）';
+    else if (status === 'failed' || status === 'error') statusText = '机器人下单失败';
+    const confirmedCount = txs.filter(t => t && t.status === 'confirmed').length;
+    const txText = confirmedCount > 0 ? '（' + confirmedCount + '/' + sorted.length + ' 笔已确认）' : '';
+    const detail =
+      '合约轮次：#' + round.roundId + '\n' +
+      '提醒规则：按机器人当前策略\n' +
+      '策略：' + name + '\n' +
+      '选房：' + roomText + '\n' +
+      '下注：每房 ' + formatUnits(xRaw, 6) + ' ' + CONFIG.tokenSymbol +
+      '，总投入 ' + formatUnits(totalStakeRaw, 6) + ' ' + CONFIG.tokenSymbol + '\n' +
+      '期望：E=' + (eNet !== null ? fmtSignedBet(eNet, 6) + ' ' + CONFIG.tokenSymbol : '--') +
+      (eRate !== null ? '，期望率 ' + fmtBetPct(eRate) : '') +
+      '，胜率 ' + (wp !== null ? Math.round(wp * 100) + '%' : '--') + '\n' +
+      '状态：' + statusText + txText + '\n' +
+      '时间：' + fmtBJTime(Date.now()) + '（北京时间）';
+    return {
+      key: strategyAlertKey(round.roundId, strategy, selection, excluded),
+      title: '策略提醒 · ' + name + ' · ' + (status === 'sending' ? '已提交订单' : '已下单'),
+      detail
+    };
+  }
+
+  function buildStrategySignalAlert(round, data, xRaw) {
+    const strategy = data.strategy === 'strategy2' ? 'strategy2' : 'strategy1';
+    const selection = strategy === 'strategy2'
+      ? (data.selection || (botStatus.config && botStatus.config.strategy2 && botStatus.config.strategy2.selection) || 'bestWin')
+      : null;
+    const excluded = strategy === 'strategy2' && data.excludeRoom ? data.excludeRoom : null;
+    const name = strategyAlertName(strategy, selection, excluded);
+    const roomText = data.allocations.slice().sort((a, b) => a.roomIndex - b.roomIndex)
+      .map(item => '房' + item.roomNumber).join(' / ');
+    const detail =
+      '合约轮次：#' + round.roundId + '\n' +
+      '提醒规则：按机器人当前策略\n' +
+      '策略：' + name + '\n' +
+      '选房：' + roomText + '\n' +
+      '下注：每房 ' + formatUnits(xRaw, 6) + ' ' + CONFIG.tokenSymbol +
+      '，总投入 ' + formatUnits(data.totalStakeRaw, 6) + ' ' + CONFIG.tokenSymbol + '\n' +
+      '期望：E=' + fmtSignedBet(data.expectedNet, 6) + ' ' + CONFIG.tokenSymbol +
+      '，期望率 ' + fmtBetPct(data.expectedRate) +
+      '，胜率 ' + Math.round(data.winProbability * 100) + '%\n' +
+      '状态：策略信号达标（机器人决策窗口内 E > 门槛 ' + fmtBetNum(Number(data.minExpectedNet || 0)) + ' ' + CONFIG.tokenSymbol + '）\n' +
+      '时间：' + fmtBJTime(Date.now()) + '（北京时间）';
+    return {
+      key: strategyAlertKey(round.roundId, strategy, selection, excluded),
+      title: '策略提醒 · ' + name + ' · 下注信号',
+      detail
+    };
+  }
+
+  function maybeNotifyStrategyAlert() {
+    if (!alertSettings.enabled) return;
     if (!state.initialized || state.error) return;
-    const threshold = alertSettings.thresholdRaw;
-    if (!threshold || threshold <= 0n) return;
-    if (!CONFIG.burns.every(addr => (agg.per.get(addr)?.raw || 0n) >= threshold)) return;
-    const key = state.roundStart + ':' + threshold.toString();
-    if (key === lastAlertKey) return;
-    lastAlertKey = key;
-    try { localStorage.setItem(ALERT_NOTIFIED_KEY, key); } catch (_) { /* ignore */ }
-    const lines = CONFIG.burns.map(addr => {
-      const item = agg.per.get(addr);
-      return shortAddr(addr) + '：' + formatUnits(item.raw, 6) + ' ' + CONFIG.tokenSymbol + '（' + item.count + ' 笔）';
-    });
-    const detail = '北京时间 ' + fmtRoundRange(state.roundStart) + ' 局\n' +
-      '4 个地址本局外部转入均已达到 ' + alertSettings.thresholdText + ' ' + CONFIG.tokenSymbol + '\n\n' +
-      lines.join('\n');
-    void showAlert('LYX 黑洞地址转入达标', detail, '4 个地址均达标', 'lyx-alert-' + state.roundStart + '-' + threshold.toString()).catch(() => {});
+    const round = state.chainRound;
+    if (!round || round.roundId === undefined || round.roundId === null) return;
+    const roundId = String(round.roundId);
+    let alert = null;
+    const order = findStrategyAlertOrder(roundId);
+    if (order) {
+      alert = buildStrategyOrderAlert(round, order);
+    } else {
+      if (round.status !== 1 || !round.startTime || !round.closeTime) return;
+      const cfg = botStatus.config;
+      if (!cfg) return;
+      const now = Date.now();
+      const closeMs = Number(round.closeTime) * 1000;
+      const startMs = Number(round.startTime) * 1000;
+      const entryWindowMs = Number(cfg.entryWindowMs || 40000);
+      const safetyMs = Number(cfg.safetyMs || 30000);
+      if (!startMs || now < closeMs - entryWindowMs || now > closeMs - safetyMs) return;
+      const xRaw = parseUnits(String(cfg.xLyx), CONFIG.decimals);
+      if (!xRaw || xRaw <= 0n) return;
+      const data = computeStrategySignal(xRaw, round, cfg);
+      if (!data || !(data.expectedNet > Number(data.minExpectedNet || 0))) return;
+      alert = buildStrategySignalAlert(round, data, xRaw);
+    }
+    if (!alert || alert.key === lastAlertKey) return;
+    lastAlertKey = alert.key;
+    try { localStorage.setItem(ALERT_NOTIFIED_KEY, lastAlertKey); } catch (_) { /* ignore */ }
+    void showAlert(alert.title, alert.detail, '策略提醒', alert.key).catch(() => {});
   }
 
   function testAlert() {
-    let thresholdText = $('alertThreshold').value.trim();
-    if (parseUnits(thresholdText, CONFIG.decimals) === null || parseUnits(thresholdText, CONFIG.decimals) <= 0n) {
-      thresholdText = alertSettings.thresholdText;
+    const cfg = botStatus.config || {};
+    const strategy = cfg.strategy === 'strategy2' ? 'strategy2' : 'strategy1';
+    const selection = strategy === 'strategy2'
+      ? ((cfg.strategy2 && cfg.strategy2.selection) || 'bestWin')
+      : null;
+    const name = strategy === 'strategy2'
+      ? strategyTitle({ strategy: 'strategy2', strategy2: { selection } })
+      : strategyTitle({ strategy: 'strategy1' });
+    let detail = '这是一次策略提醒测试。\n当前策略：' + name;
+    const xRaw = parseUnits(String(cfg.xLyx || $('betSizeInput').value || ''), CONFIG.decimals);
+    const round = state.chainRound;
+    if (round && xRaw && xRaw > 0n) {
+      const data = computeStrategySignal(xRaw, round, cfg);
+      if (data) {
+        const rooms = data.allocations.map(item => '房' + item.roomNumber).join(' / ');
+        detail += '\n合约轮次：#' + round.roundId +
+          (data.strategy === 'strategy2' && data.excludeRoom ? '\n排除：房' + data.excludeRoom : '') +
+          '\n选房：' + rooms +
+          '\n下注：每房 ' + formatUnits(xRaw, 6) + ' ' + CONFIG.tokenSymbol +
+          '，总投入 ' + fmtBetNum(data.totalStake) + ' ' + CONFIG.tokenSymbol +
+          '\nE=' + fmtSignedBet(data.expectedNet, 6) + ' ' + CONFIG.tokenSymbol +
+          '，胜率 ' + Math.round(data.winProbability * 100) + '%';
+      }
     }
-    const detail = '这是一次测试提醒。\n当前阈值：每个地址 ' + thresholdText + ' ' + CONFIG.tokenSymbol +
-      '\n触发条件：4 个监测地址本局外部转入都达到该数值\n时间：' + fmtBJTime(Date.now()) + '（北京时间）';
-    void showAlert('LYX 转入提醒测试', detail, '测试提醒', 'lyx-alert-test').catch(() => {});
+    detail += '\n触发条件：机器人决策窗口内当前策略给出下注信号（E > minExpectedNetLyx），或机器人实际提交/确认订单；同一局同一策略只提醒一次。\n时间：' + fmtBJTime(Date.now()) + '（北京时间）';
+    void showAlert('策略提醒测试', detail, '测试提醒', 'lyx-strategy-alert-test').catch(() => {});
   }
 
   function render() {
@@ -3116,7 +3251,7 @@
       historyTableDirty = false;
     }
     renderPaperPanel();
-    maybeNotifyAllReached(agg);
+    maybeNotifyStrategyAlert();
   }
 
   function renderClock() {
