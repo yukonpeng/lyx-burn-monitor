@@ -126,6 +126,15 @@
   .paper-summary b { color: var(--text); }
   .paper-toggle { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11px; cursor: pointer; user-select: none; }
   .paper-toggle input { accent-color: var(--green); }
+  .paper-filters { display: inline-flex; align-items: center; gap: 4px; }
+  .paper-filter { border: 1px solid var(--line); background: transparent; color: var(--muted); border-radius: 7px; padding: 4px 8px; font-family: var(--mono); font-size: 11px; cursor: pointer; }
+  .paper-filter.active { color: var(--text); border-color: var(--accent); background: rgba(94, 234, 212, .08); }
+  .source-badge { display: inline-block; padding: 2px 7px; border-radius: 999px; border: 1px solid var(--line-2); font-family: var(--mono); font-size: 10px; font-weight: 800; letter-spacing: .04em; white-space: nowrap; }
+  .source-badge.real { color: var(--green); border-color: rgba(52, 211, 153, .45); background: rgba(52, 211, 153, .08); }
+  .source-badge.paper { color: var(--blue); border-color: rgba(96, 165, 250, .45); background: rgba(96, 165, 250, .08); }
+  .tx-link { color: var(--accent); text-decoration: none; border-bottom: 1px dotted rgba(94, 234, 212, .45); }
+  .tx-link:hover { color: #fff; }
+  .strategy-sub { display: block; margin-top: 2px; color: var(--dim); font-size: 10px; }
   .paper-note { padding: 10px 16px 12px; color: var(--dim); font-size: 11px; line-height: 1.7; border-top: 1px solid var(--line); }
   .paper-table td.win { color: var(--green); font-weight: 800; }
   .paper-table td.loss { color: var(--red); font-weight: 800; }
@@ -326,10 +335,15 @@
   <section class="panel" id="paperPanel">
     <div class="panel-head">
       <div class="panel-title">
-        <h2>模拟下注历史</h2>
+        <h2>下注历史</h2>
         <span class="pill" id="paperCount">0 局</span>
       </div>
       <div class="panel-tools">
+        <div class="paper-filters" id="paperFilters">
+          <button class="paper-filter active" type="button" data-filter="all">全部</button>
+          <button class="paper-filter" type="button" data-filter="real">真实</button>
+          <button class="paper-filter" type="button" data-filter="paper">模拟</button>
+        </div>
         <label class="paper-toggle" for="autoPaperEnabled" title="自动按参考算法在合约轮次最后 10 秒判断；只记录模拟结果，不发送交易">
           <input id="autoPaperEnabled" type="checkbox" checked> 自动模拟
         </label>
@@ -341,22 +355,25 @@
       <table id="paperTable" class="history-table paper-table" style="display:none">
         <thead>
           <tr>
+            <th>来源</th>
             <th>合约轮次</th>
             <th>局时间（北京时间）</th>
+            <th>策略 / 选房</th>
             <th>决策</th>
-            <th class="num">每房 x</th>
+            <th class="num">投入（LYX）</th>
             <th>结果</th>
             <th>被杀房</th>
             <th class="num">净收益（LYX）</th>
             <th class="num">当时 E（LYX）</th>
+            <th>交易 / 状态</th>
           </tr>
         </thead>
         <tbody id="paperBody"></tbody>
       </table>
     </div>
-    <div class="empty" id="paperEmpty">暂无模拟记录；每个合约轮次进入最后 10 秒时自动判断，E&gt;0 则模拟四房等额下注，否则跳过。</div>
+    <div class="empty" id="paperEmpty">暂无记录；真实机器人确认下单后会写入真实记录，自动模拟会生成模拟记录。</div>
     <div class="paper-note">
-      自动模拟使用只读 BattleRoyaleStore.roundOf(roundId)，不广播交易。E&gt;0 才记为“下注”，否则记为“跳过”；胜率 = 胜 /（胜 + 负），不把跳过和待结算局计入。合约最后 10 秒的真实现货下注会滚入下一局，这里记录的是该局最终 A、C 的纸面结果。
+      真实记录来自本机机器人只读状态服务 <span class="mono">http://127.0.0.1:47821/state</span>，不包含私钥；模拟记录来自浏览器纸面模拟，不广播交易。列表按来源分别标注“真实 / 模拟”，顶部汇总也分开统计；胜率 = 胜 /（胜 + 负），不把跳过和待结算局计入。
     </div>
   </section>
 
@@ -493,6 +510,17 @@
   const ALERT_NOTIFIED_KEY = 'lyxBurnAlertLastNotifiedV1';
   const PAPER_STORAGE_KEY = 'lyxBurnPaperBetsV1';
   const PAPER_AUTO_KEY = 'lyxBurnPaperAutoV1';
+  const REAL_BETS_STORAGE_KEY = 'lyxBurnRealBetsV2';
+  const BOT_META_STORAGE_KEY = 'lyxBurnBotMetaV1';
+  const HISTORY_FILTER_KEY = 'lyxBurnHistoryFilterV1';
+  const BOT_STATUS_URL = 'http://127.0.0.1:47821/state';
+  const BOT_STATUS_TIMEOUT_MS = 1800;
+  const realBets = new Map();
+  let botStatus = { connected: false, lastFetchAt: 0, error: null, config: null, state: null };
+  let historyFilter = 'all';
+  let lastAppliedBotX = null;
+  let botResolving = false;
+  let botStorageError = null;
   const BATTLE_ROUND_ID_SELECTOR = '0x9cbe5efd';
   const BATTLE_ROUND_OF_SELECTOR = '0xc7c38091';
 
@@ -942,6 +970,9 @@
       await refreshBattleRound();
       maybeAutoPaperDecisions();
       await resolvePaperBets();
+      void refreshBotStatus().then(ok => {
+        if (ok) void resolveRealBets();
+      });
       render();
     } catch (err) {
       console.error(err);
@@ -1954,7 +1985,7 @@
     }
   }
 
-  // ---------- 下注参考：等额四押参考算法 ----------
+  // ---------- 下注参考：与本地机器人一致的策略1/策略2 ----------
   function fmtBetNum(n, digits = 6) {
     if (!Number.isFinite(n)) return '--';
     return n.toLocaleString('en-US', {
@@ -1968,26 +1999,109 @@
     return (n * 100).toFixed(3) + '%';
   }
 
-  function computeBetSignal(xRaw, roundArg) {
+  function computeAllocationSignal(allocRawArr, roundArg) {
     const round = roundArg || state.chainRound;
     if (!round) return null;
-    const x = Number(xRaw) / 1e18;
     const A = round.roomTotals.map(v => Number(v) / 1e18);
     const C = Number(round.companionAmount) / 1e18;
-    const total = A.reduce((sum, value) => sum + value, 0);
+    const allocRaw = [0, 1, 2, 3].map(i => BigInt((allocRawArr && allocRawArr[i]) || 0n));
+    const alloc = allocRaw.map(v => Number(v) / 1e18);
+    const totalStakeRaw = allocRaw.reduce((sum, value) => sum + value, 0n);
+    const totalStake = Number(totalStakeRaw) / 1e18;
     const rows = A.map((a, k) => {
-      const others = total - a;
-      const need = (others + 0.18 * x) / 2.82;
-      const P = 0.94 * (a + x) + C;
-      const S = others + 3 * x + 3 * C;
-      const net = 3 * x * P / S - x;
-      return { k, a, need, net, P, S };
+      const P = 0.94 * (a + alloc[k]) + C;
+      const S = A.reduce((sum, ai, i) => sum + (i === k ? 0 : ai + alloc[i]), 0) + 3 * C;
+      const survivorStake = alloc.reduce((sum, value, i) => sum + (i === k ? 0 : value), 0);
+      const profit = S > 0 ? P * survivorStake / S : 0;
+      const net = profit - alloc[k];
+      return { k, a, alloc: alloc[k], need: null, net, profit, P, S };
     });
     const expectedNet = rows.reduce((sum, row) => sum + row.net, 0) / 4;
-    const expectedRate = expectedNet / (4 * x);
+    const expectedRate = totalStake > 0 ? expectedNet / totalStake : 0;
     const best = rows.reduce((a, b) => (b.net > a.net ? b : a));
     const edges = rows.filter(row => row.net > 0);
-    return { x, A, C, rows, expectedNet, expectedRate, best, edges };
+    return {
+      x: Number(allocRaw[0]) / 1e18,
+      A, C, rows, expectedNet, expectedRate, best, edges,
+      totalStakeRaw, totalStake,
+      winCount: edges.length,
+      winProbability: edges.length / 4,
+      allocRaw,
+      allocations: rows
+        .map(row => ({ roomIndex: row.k, roomNumber: row.k + 1, amountRaw: allocRaw[row.k].toString(), lyx: row.alloc }))
+        .filter(item => BigInt(item.amountRaw) > 0n)
+    };
+  }
+
+  function strategy2Candidates(xRaw, roundArg, minExpected) {
+    return [0, 1, 2, 3].map(excluded => {
+      const alloc = [0, 1, 2, 3].map(i => (i === excluded ? 0n : BigInt(xRaw)));
+      const data = computeAllocationSignal(alloc, roundArg);
+      return {
+        ...data,
+        strategy: 'strategy2',
+        selection: 'candidate',
+        excludedRoom: excluded + 1,
+        excludeRoom: excluded + 1,
+        minExpectedNet: minExpected
+      };
+    });
+  }
+
+  function chooseStrategy2(xRaw, roundArg, configArg) {
+    const cfg = configArg || botStatus.config || {};
+    const s2 = cfg.strategy2 || {};
+    const selection = s2.selection || 'bestWin';
+    const minExpected = Number(cfg.minExpectedNetLyx || 0);
+    const candidates = strategy2Candidates(xRaw, roundArg, minExpected);
+    if (selection === 'fixed') {
+      const excluded = Math.max(1, Math.min(4, Number(s2.excludeRoom || 1)));
+      const fixed = candidates[excluded - 1];
+      return { ...fixed, selection, excludeRoom: excluded, excludedRoom: excluded, candidates, minExpectedNet: minExpected };
+    }
+    const passing = candidates.filter(c => c.expectedNet > minExpected);
+    const pool = passing.length ? passing : candidates;
+    let chosen;
+    if (selection === 'bestEV') {
+      chosen = pool.reduce((a, b) => (b.expectedNet > a.expectedNet ? b : a));
+    } else {
+      chosen = pool.reduce((a, b) => (
+        b.winCount > a.winCount || (b.winCount === a.winCount && b.expectedNet > a.expectedNet) ? b : a
+      ));
+    }
+    return { ...chosen, selection, candidates, minExpectedNet: minExpected };
+  }
+
+  function computeStrategySignal(xRaw, roundArg, configArg) {
+    const cfg = configArg || botStatus.config || {};
+    const strategy = cfg.strategy === 'strategy2' ? 'strategy2' : 'strategy1';
+    if (strategy === 'strategy2') return chooseStrategy2(xRaw, roundArg, cfg);
+    const base = computeAllocationSignal([xRaw, xRaw, xRaw, xRaw], roundArg);
+    if (!base) return null;
+    const minExpected = Number(cfg.minExpectedNetLyx || 0);
+    return {
+      ...base,
+      strategy: 'strategy1',
+      selection: null,
+      excludeRoom: null,
+      excludedRoom: null,
+      candidates: null,
+      minExpectedNet: minExpected
+    };
+  }
+
+  function computeBetSignal(xRaw, roundArg) {
+    return computeStrategySignal(xRaw, roundArg, botStatus.config);
+  }
+
+  function strategyTitle(config) {
+    const cfg = config || botStatus.config || {};
+    if (cfg.strategy === 'strategy2') {
+      const selection = (cfg.strategy2 && cfg.strategy2.selection) || 'bestWin';
+      const label = selection === 'bestWin' ? 'bestWin 动态三房' : selection === 'bestEV' ? 'bestEV 动态三房' : 'fixed 固定三房';
+      return '策略2 · ' + label;
+    }
+    return '策略1 · 四房等额';
   }
 
   function renderBetSignal() {
@@ -2024,28 +2138,47 @@
     const now = Date.now();
     const startMs = Number(round.startTime) * 1000;
     const closeMs = Number(round.closeTime) * 1000;
-    const ready = round.status === 1 && now < closeMs - CONFIG.betCutoffMs;
-    // 每局 5 分钟；开局满 4 分钟后，按钮直接给出最终倾向“下注/跳过”。
-    const finalMinute = round.status === 1 && startMs > 0 && now >= startMs + 4 * 60 * 1000 && now < closeMs;
+    const botCfg = botStatus.config || {};
+    const entryWindowMs = Number(botCfg.entryWindowMs || 40000);
+    const safetyMs = Number(botCfg.safetyMs || 30000);
+    const entrySec = Math.round(entryWindowMs / 1000);
+    const safetySec = Math.round(safetyMs / 1000);
+    const earliestMs = closeMs - entryWindowMs;
+    const latestMs = closeMs - safetyMs;
+    const botWindowOpen = round.status === 1 && startMs > 0 && now >= earliestMs && now <= latestMs;
+    const beforeWindow = round.status === 1 && startMs > 0 && now < earliestMs;
+    const afterWindow = round.status === 1 && startMs > 0 && now > latestMs;
     const baseDetail =
       '合约轮次：#' + round.roundId + '  ' + statusText + '  ' + roundWindow + '（北京时间）\n' +
       '链上真实下注：' + aText + '\n' +
-      '陪跑本金：C=' + cText + ' ' + CONFIG.tokenSymbol + '（roomTotals 不含 C）\n';
+      '陪跑本金：C=' + cText + ' ' + CONFIG.tokenSymbol + '（roomTotals 不含 C）\n' +
+      '机器人状态：' + (botStatus.connected ? '已连接本地状态服务' : '未连接，使用上次缓存/默认策略') + '\n' +
+      '机器人策略：' + strategyTitle(botStatus.config) + '\n';
     const formula =
-      '公式：P_k=0.94(A_k+x)+C；S_k=Σ_{i≠k}(A_i+x)+3C；net_k=3xP_k/S_k−x；E=(1/4)Σ net_k。\n' +
-      '单房临界：A_k > (Σ_{i≠k}A_i + 0.18x)/2.82。\n' +
-      'E>0 才是无条件期望为正；单房临界只表示该房被杀时条件净收益为正。\n' +
-      '数据源：BattleRoyaleStore.roundOf(currentRoundId)，每 3 秒读取；x 为每房下注量。';
+      '通用公式：P_k=0.94(A_k+x_k)+C；S_k=Σ(i≠k)(A_i+x_i)+3C；net_k=P_k·Σ(i≠k)x_i/S_k−x_k；E=(1/4)Σ net_k。\n' +
+      '策略1：四房等额 x_i=x，net_k=3xP_k/S_k−x。\n' +
+      '策略2：动态排除一个房，剩余三房各下 x；按机器人配置的 bestWin / bestEV / fixed 选中组合。\n' +
+      'E>0 才是无条件期望为正；胜率 = 被杀房结果 net_k>0 的个数 / 4。\n' +
+      '数据源：BattleRoyaleStore.roundOf(currentRoundId)，每 3 秒读取；机器人窗口为倒计时 ' + entrySec + '–' + safetySec + ' 秒。';
 
     const xRaw = parseUnits($('betSizeInput').value, CONFIG.decimals);
     const xValid = xRaw && xRaw > 0n;
     const xWaitText = xValid ? formatUnits(xRaw, 6) + ' ' + CONFIG.tokenSymbol : '无效';
 
-    if (!finalMinute && !ready) {
+    if (round.status !== 1 || !startMs) {
       btn.textContent = '等待新局';
       summary.textContent = '合约轮次 #' + round.roundId + ' · ' + statusText + ' · ' + roundWindow + ' · 当前不接新下注';
       btn.title = summary.textContent + '\n点击查看参考算法与临界值';
-      detail.textContent = baseDetail + '每房下注：x=' + xWaitText + '（当前轮次非 OPEN 或已进入最后 10 秒）\n' + formula;
+      detail.textContent = baseDetail + '等待新的 OPEN 轮次。\n' + formula;
+      return;
+    }
+
+    if (beforeWindow) {
+      btn.textContent = '等待机器人窗口';
+      summary.textContent = '当前策略：' + strategyTitle(botStatus.config) +
+        '；机器人将在倒计时 ' + entrySec + ' 秒（' + fmtBJTime(earliestMs) + '）开始判断，倒计时 ' + safetySec + ' 秒停止新下单。';
+      btn.title = summary.textContent + '\n点击查看参考算法与当前选房';
+      detail.textContent = baseDetail + '每房下注：x=' + xWaitText + '\n当前阶段：等待机器人决策窗口。\n' + formula;
       return;
     }
 
@@ -2060,47 +2193,63 @@
 
     const data = computeBetSignal(xRaw);
     const xText = formatUnits(xRaw, 6);
+    const selectedRooms = data.allocations.map(item => '房' + item.roomNumber).join('/');
     const rowsText = data.rows.map(row => {
-      const mark = row.net > 0 ? ' 已达' : '';
-      return '房' + (row.k + 1) + ' 需>' + fmtBetNum(row.need) + '（现 ' + fmtBetNum(row.a) + '）' + mark;
+      if (data.strategy === 'strategy1') {
+        const mark = row.net > 0 ? ' 已达' : '';
+        return '房' + (row.k + 1) + ' 需>' + fmtBetNum(row.need) + '（现 ' + fmtBetNum(row.a) + '）→ ' +
+          fmtSignedBet(row.net) + ' LYX' + mark;
+      }
+      return '房' + (row.k + 1) + ' 被杀 → ' + fmtSignedBet(row.net) + ' LYX';
     }).join('；');
-    const evText = '总体期望：E=' + (data.expectedNet >= 0 ? '+' : '') + fmtBetNum(data.expectedNet) +
-      ' LYX（总下注 4x=' + fmtBetNum(data.x * 4) + ' LYX，期望率 ' + fmtBetPct(data.expectedRate) +
-      '）；最佳房' + (data.best.k + 1);
+    const evText = '当前策略：' + strategyTitle(data) + '（买入 ' + selectedRooms + '，每房 ' + xText +
+      ' LYX，总投入 ' + fmtBetNum(data.totalStake) + ' LYX）' +
+      '；E=' + fmtSignedBet(data.expectedNet) + ' LYX（期望率 ' + fmtBetPct(data.expectedRate) +
+      '，胜率 ' + Math.round(data.winProbability * 100) + '%）；被杀时净收益：' + rowsText;
+    const minExpected = Number(data.minExpectedNet || 0);
+    const shouldBet = data.expectedNet > minExpected;
 
     detail.textContent =
       baseDetail +
-      '每房下注：x=' + xText + ' ' + CONFIG.tokenSymbol + '（四房合计 ' + fmtBetNum(data.x * 4) + ' LYX）\n' +
-      '单房临界（下注前）：' + rowsText + '\n' +
+      '每房下注：x=' + xText + ' ' + CONFIG.tokenSymbol + '；买入：' + selectedRooms +
+      '；总投入：' + fmtBetNum(data.totalStake) + ' LYX\n' +
+      (data.strategy === 'strategy2'
+        ? '策略2选房：' + (data.selection || (botStatus.config && botStatus.config.strategy2 && botStatus.config.strategy2.selection) || 'bestWin') +
+          '，排除房' + data.excludeRoom + '\n'
+        : '策略1：四房等额\n') +
+      '各被杀房净收益：' + rowsText + '\n' +
       evText + '\n' +
-      (finalMinute
-        ? '当前阶段：最后 1 分钟，按钮显示明确结论“' + (data.expectedNet > 0 ? '下注' : '跳过') + '”。\n'
-        : '') +
+      (afterWindow
+        ? '当前阶段：机器人窗口已截止（倒计时 ' + safetySec + ' 秒后不再启动新下单）。\n'
+        : '当前阶段：机器人决策窗口内，E ' + (shouldBet ? '>' : '≤') + ' 阈值 ' + fmtBetNum(minExpected) + ' LYX。\n') +
       formula;
 
-    if (finalMinute) {
-      const shouldBet = data.expectedNet > 0;
-      btn.textContent = shouldBet ? '下注' : '跳过';
-      btn.classList.add(shouldBet ? 'ev' : 'skip');
-      summary.textContent = '最后 1 分钟明确结论：' + (shouldBet ? '下注' : '跳过') + '。' + evText;
-      btn.title = summary.textContent + '\n点击查看参考算法与临界值';
+    if (afterWindow) {
+      btn.textContent = '本轮窗口已截止';
+      btn.classList.add('skip');
+      summary.textContent = '当前策略：' + strategyTitle(data) + '；机器人启动窗口已截止（倒计时 ' + safetySec + ' 秒后不再下单）。' + evText;
+      btn.title = summary.textContent + '\n点击查看参考算法与当前选房';
       return;
     }
 
-    if (data.expectedNet > 0) {
-      btn.textContent = '值得下注 · 房' + (data.best.k + 1);
+    if (botWindowOpen) {
+      btn.textContent = shouldBet
+        ? '下注 · ' + (data.strategy === 'strategy2' ? '排除房' + data.excludeRoom : '四房等额')
+        : '跳过';
+      btn.classList.add(shouldBet ? 'ev' : 'skip');
+      summary.textContent = (shouldBet ? '机器人窗口内：满足下注条件。' : '机器人窗口内：E 未达阈值，跳过。') + evText;
+      btn.title = summary.textContent + '\n点击查看参考算法与当前选房';
+      return;
+    }
+
+    if (shouldBet) {
+      btn.textContent = '值得下注 · ' + (data.strategy === 'strategy2' ? '排除房' + data.excludeRoom : '四房等额');
       btn.classList.add('ev');
-      summary.textContent = evText + '；单房临界：' + rowsText;
-    } else if (data.edges.length) {
-      const edgeRooms = data.edges.map(row => '房' + (row.k + 1)).join('、');
-      btn.textContent = '临界 · ' + edgeRooms;
-      btn.classList.add('watch');
-      summary.textContent = edgeRooms + ' 达到单房临界；若被杀，条件净收益最高 +' +
-        fmtBetNum(data.best.net) + ' LYX；但总体期望 E=' + fmtBetNum(data.expectedNet) +
-        ' LYX（总下注 ' + fmtBetPct(data.expectedRate) + '），未达正期望';
+      summary.textContent = evText;
     } else {
-      btn.textContent = '等待临界';
-      summary.textContent = '未达单房临界；' + evText;
+      btn.textContent = '跳过';
+      btn.classList.add('skip');
+      summary.textContent = '不满足下注条件；' + evText;
     }
     btn.title = summary.textContent + '\n点击查看参考算法与临界值';
   }
@@ -2177,7 +2326,17 @@
         if (!rec.Araw.every(v => /^\d+$/.test(String(v)))) continue;
         if (!/^\d+$/.test(String(rec.Craw))) continue;
         if (!/^\d+$/.test(String(rec.xRaw))) continue;
+        const rawAllocations = Array.isArray(rec.allocations) ? rec.allocations : [];
+        const allocations = rawAllocations.map(item => {
+          if (!item || typeof item !== 'object') return null;
+          const roomNumber = Number(item.roomNumber);
+          const roomIndex = Number.isInteger(item.roomIndex) ? item.roomIndex : roomNumber - 1;
+          if (!Number.isInteger(roomIndex) || roomIndex < 0 || roomIndex >= CONFIG.burns.length) return null;
+          if (!/^\d+$/.test(String(item.amountRaw))) return null;
+          return { roomIndex, roomNumber: roomIndex + 1, amountRaw: String(item.amountRaw) };
+        }).filter(Boolean);
         paperBets.set(roundId, {
+          source: 'paper',
           roundId,
           startTime: Number(rec.startTime) || 0,
           closeTime: Number(rec.closeTime) || 0,
@@ -2193,7 +2352,13 @@
           killedRoom: Number.isInteger(rec.killedRoom) ? rec.killedRoom : null,
           net: asFiniteOrNull(rec.net),
           settledAt: Number(rec.settledAt) || 0,
-          note: typeof rec.note === 'string' ? rec.note : ''
+          note: typeof rec.note === 'string' ? rec.note : '',
+          strategy: rec.strategy === 'strategy2' ? 'strategy2' : 'strategy1',
+          strategy2Selection: typeof rec.strategy2Selection === 'string' ? rec.strategy2Selection : null,
+          excludedRoom: Number.isInteger(rec.excludedRoom) ? rec.excludedRoom : null,
+          allocations,
+          totalStakeRaw: /^\d+$/.test(String(rec.totalStakeRaw)) ? String(rec.totalStakeRaw) : null,
+          winProbability: asFiniteOrNull(rec.winProbability)
         });
       }
       if (prunePaperBets()) savePaperBets();
@@ -2262,6 +2427,7 @@
       let record;
       if (!data) {
         record = {
+          source: 'paper',
           roundId: key,
           startTime: Number(round.startTime) || 0,
           closeTime: Number(round.closeTime) || 0,
@@ -2277,11 +2443,18 @@
           killedRoom: null,
           net: null,
           settledAt: now,
-          note: 'x 无效'
+          note: 'x 无效',
+          strategy: 'strategy1',
+          strategy2Selection: null,
+          excludedRoom: null,
+          allocations: [],
+          totalStakeRaw: '0',
+          winProbability: null
         };
       } else {
-        const bet = data.expectedNet > 0;
+        const bet = data.expectedNet > data.minExpectedNet;
         record = {
+          source: 'paper',
           roundId: key,
           startTime: Number(round.startTime) || 0,
           closeTime: Number(round.closeTime) || 0,
@@ -2297,7 +2470,13 @@
           killedRoom: null,
           net: null,
           settledAt: bet ? null : now,
-          note: bet ? '' : 'E≤0'
+          note: bet ? '' : 'E≤阈值',
+          strategy: data.strategy,
+          strategy2Selection: data.selection || null,
+          excludedRoom: data.excludeRoom || null,
+          allocations: data.allocations,
+          totalStakeRaw: data.totalStakeRaw.toString(),
+          winProbability: data.winProbability
         };
       }
       paperBets.set(key, record);
@@ -2329,7 +2508,7 @@
           }
           if ((round.status === 3 || round.status === 5) &&
               Number.isInteger(round.killedRoom) && round.killedRoom >= 0 && round.killedRoom < CONFIG.burns.length) {
-            const data = computeBetSignal(BigInt(rec.xRaw), {
+            const data = computeAllocationSignal(allocationRawFromRecord(rec), {
               roomTotals: rec.Araw.map(v => BigInt(v)),
               companionAmount: BigInt(rec.Craw)
             });
@@ -2345,6 +2524,293 @@
     } finally {
       paperResolving = false;
       if (changed) savePaperBets();
+    }
+  }
+
+  let botLastAttemptAt = 0;
+
+  function normalizeBotConfig(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const s2 = raw.strategy2 && typeof raw.strategy2 === 'object' ? raw.strategy2 : {};
+    const selection = ['bestWin', 'bestEV', 'fixed'].includes(s2.selection) ? s2.selection : 'bestWin';
+    const excludeRoom = Math.max(1, Math.min(CONFIG.burns.length, Number(s2.excludeRoom) || 1));
+    return {
+      mode: raw.mode === 'live' ? 'live' : 'paper',
+      strategy: raw.strategy === 'strategy2' ? 'strategy2' : 'strategy1',
+      strategy2: { selection, excludeRoom },
+      xLyx: raw.xLyx === null || raw.xLyx === undefined ? '1' : String(raw.xLyx),
+      minExpectedNetLyx: raw.minExpectedNetLyx === null || raw.minExpectedNetLyx === undefined ? '0' : String(raw.minExpectedNetLyx),
+      entryWindowMs: Number(raw.entryWindowMs) || 40000,
+      safetyMs: Number(raw.safetyMs) || 30000,
+      orderIntervalMs: Number(raw.orderIntervalMs) || 3000,
+      betCutoffMs: Number(raw.betCutoffMs) || 10000,
+      pollMs: Number(raw.pollMs) || 3000,
+      maxBetsPerDay: Number(raw.maxBetsPerDay) || 100,
+      maxSpendPerDayLyx: raw.maxSpendPerDayLyx === null || raw.maxSpendPerDayLyx === undefined ? '1000' : String(raw.maxSpendPerDayLyx),
+      walletAddress: raw.walletAddress || null
+    };
+  }
+
+  function normalizeAllocations(list) {
+    if (!Array.isArray(list)) return [];
+    return list.map(item => {
+      if (!item || typeof item !== 'object') return null;
+      const roomNumber = Number(item.roomNumber || item.room);
+      const roomIndex = Number.isInteger(roomNumber) && roomNumber >= 1 && roomNumber <= CONFIG.burns.length
+        ? roomNumber - 1
+        : (Number.isInteger(item.roomIndex) ? item.roomIndex : NaN);
+      if (!Number.isInteger(roomIndex) || roomIndex < 0 || roomIndex >= CONFIG.burns.length) return null;
+      const amountRaw = String(item.amountRaw || item.raw || item.amount || '');
+      if (!/^\d+$/.test(amountRaw)) return null;
+      return { roomIndex, roomNumber: roomIndex + 1, amountRaw };
+    }).filter(Boolean);
+  }
+
+  function allocationRawFromRecord(rec) {
+    const arr = [0n, 0n, 0n, 0n];
+    if (Array.isArray(rec.allocations) && rec.allocations.length) {
+      for (const item of rec.allocations) {
+        const index = Number(item.roomIndex);
+        if (Number.isInteger(index) && index >= 0 && index < CONFIG.burns.length && item.amountRaw) {
+          arr[index] = BigInt(item.amountRaw);
+        }
+      }
+      if (arr.some(v => v > 0n)) return arr;
+    }
+    const xRaw = BigInt(rec.xRaw || '0');
+    return [xRaw, xRaw, xRaw, xRaw];
+  }
+
+  function applyBotConfigToInput() {
+    if (!botStatus.config) return;
+    const input = $('betSizeInput');
+    if (!input || document.activeElement === input) return;
+    const value = String(botStatus.config.xLyx);
+    if (lastAppliedBotX === value) return;
+    input.value = value;
+    lastAppliedBotX = value;
+  }
+
+  function saveBotMeta() {
+    try {
+      localStorage.setItem(BOT_META_STORAGE_KEY, JSON.stringify({
+        version: 1,
+        config: botStatus.config,
+        lastFetchAt: botStatus.lastFetchAt
+      }));
+    } catch (_) { /* ignore */ }
+  }
+
+  function normalizeRealRecord(raw) {
+    if (!raw || raw.source !== 'real') return null;
+    const roundId = String(raw.roundId == null ? '' : raw.roundId);
+    if (!/^\d+$/.test(roundId)) return null;
+    const statuses = ['pending', 'won', 'lost', 'draw', 'refunded', 'failed'];
+    return {
+      source: 'real',
+      roundId,
+      startTime: Number(raw.startTime) || 0,
+      closeTime: Number(raw.closeTime) || 0,
+      createdAt: Number(raw.createdAt) || 0,
+      strategy: raw.strategy === 'strategy2' ? 'strategy2' : 'strategy1',
+      strategy2Selection: typeof raw.strategy2Selection === 'string' ? raw.strategy2Selection : null,
+      excludedRoom: Number.isInteger(raw.excludedRoom) ? raw.excludedRoom : null,
+      orderCount: Number(raw.orderCount) || 0,
+      acceptedCount: Number(raw.acceptedCount) || 0,
+      execStatus: typeof raw.execStatus === 'string' ? raw.execStatus : 'sending',
+      xRaw: /^\d+$/.test(String(raw.xRaw)) ? String(raw.xRaw) : '0',
+      Araw: Array.isArray(raw.Araw) && raw.Araw.length === CONFIG.burns.length ? raw.Araw.map(String) : [],
+      Craw: /^\d+$/.test(String(raw.Craw)) ? String(raw.Craw) : null,
+      allocations: normalizeAllocations(raw.allocations),
+      totalStakeRaw: /^\d+$/.test(String(raw.totalStakeRaw)) ? String(raw.totalStakeRaw) : null,
+      expectedNet: asFiniteOrNull(raw.expectedNet),
+      expectedRate: asFiniteOrNull(raw.expectedRate),
+      winProbability: asFiniteOrNull(raw.winProbability),
+      status: statuses.includes(raw.status) ? raw.status : 'pending',
+      killedRoom: Number.isInteger(raw.killedRoom) ? raw.killedRoom : null,
+      net: asFiniteOrNull(raw.net),
+      settledAt: Number(raw.settledAt) || 0,
+      txHashes: Array.isArray(raw.txHashes) ? raw.txHashes.filter(Boolean).map(String) : [],
+      txStatuses: Array.isArray(raw.txStatuses) ? raw.txStatuses.map(String) : [],
+      note: typeof raw.note === 'string' ? raw.note : ''
+    };
+  }
+
+  function loadBotCache() {
+    botStorageError = null;
+    try {
+      const rawMeta = localStorage.getItem(BOT_META_STORAGE_KEY);
+      if (rawMeta) {
+        const meta = JSON.parse(rawMeta);
+        const cfg = normalizeBotConfig(meta && meta.config);
+        if (cfg) botStatus.config = cfg;
+      }
+    } catch (_) { /* ignore cache */ }
+    try {
+      const raw = localStorage.getItem(REAL_BETS_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        const list = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.records) ? parsed.records : []);
+        for (const rawRec of list) {
+          const rec = normalizeRealRecord(rawRec);
+          if (rec) realBets.set(rec.roundId, rec);
+        }
+      }
+    } catch (_) {
+      botStorageError = '真实下注历史读取失败';
+    }
+  }
+
+  function saveRealBets() {
+    const records = Array.from(realBets.values())
+      .sort((a, b) => (a.startTime || 0) - (b.startTime || 0) || Number(a.roundId) - Number(b.roundId))
+      .slice(-200);
+    try {
+      localStorage.setItem(REAL_BETS_STORAGE_KEY, JSON.stringify({ version: 1, records }));
+      botStorageError = null;
+    } catch (_) {
+      botStorageError = '真实下注历史写入失败（本地存储已满或被禁用）';
+    }
+  }
+
+  function mergeRealBetsFromBotState(stateData) {
+    if (!stateData || !stateData.rounds || typeof stateData.rounds !== 'object') return;
+    let changed = false;
+    for (const [key, rec] of Object.entries(stateData.rounds)) {
+      if (!rec || typeof rec !== 'object') continue;
+      const txs = Array.isArray(rec.txs) ? rec.txs : [];
+      const execStatus = String(rec.status || 'sending');
+      const hasReal = txs.length > 0 || ['sending', 'confirmed', 'partial', 'failed', 'error'].includes(execStatus);
+      if (!hasReal) continue;
+      const roundId = String(rec.roundId == null ? key : rec.roundId);
+      if (!/^\d+$/.test(roundId)) continue;
+      const intended = normalizeAllocations(rec.allocations);
+      const confirmedTxs = txs.filter(t => t && t.hash && t.status === 'confirmed');
+      const confirmed = normalizeAllocations(confirmedTxs.map(t => ({
+        roomNumber: Number(t.roomIndex), amountRaw: t.amountRaw
+      })));
+      const acceptedCount = Number.isInteger(rec.acceptedCount) ? rec.acceptedCount : confirmed.length;
+      const displayAlloc = confirmed.length ? confirmed : intended;
+      const totalStakeRaw = displayAlloc.reduce((sum, item) => sum + BigInt(item.amountRaw), 0n).toString();
+      const prev = realBets.get(roundId);
+      let status = acceptedCount === 0 && ['failed', 'error'].includes(execStatus) ? 'failed' : 'pending';
+      let net = null;
+      let killedRoom = null;
+      let settledAt = 0;
+      if (prev && prev.status !== 'pending' && prev.acceptedCount === acceptedCount && status === 'pending') {
+        status = prev.status;
+        net = prev.net;
+        killedRoom = prev.killedRoom;
+        settledAt = prev.settledAt;
+      }
+      const next = {
+        source: 'real',
+        roundId,
+        startTime: Number(rec.startTime) || 0,
+        closeTime: Number(rec.closeTime) || 0,
+        createdAt: Date.parse(rec.decidedAt || '') || 0,
+        strategy: rec.strategy === 'strategy2' ? 'strategy2' : 'strategy1',
+        strategy2Selection: typeof rec.strategy2Selection === 'string' ? rec.strategy2Selection : null,
+        excludedRoom: Number.isInteger(rec.excludedRoom) ? rec.excludedRoom : null,
+        orderCount: Number(rec.orderCount) || intended.length,
+        acceptedCount,
+        execStatus,
+        xRaw: /^\d+$/.test(String(rec.xRaw)) ? String(rec.xRaw) : '0',
+        Araw: Array.isArray(rec.A) && rec.A.length === CONFIG.burns.length ? rec.A.map(String) : [],
+        Craw: rec.C != null && /^\d+$/.test(String(rec.C)) ? String(rec.C) : null,
+        allocations: displayAlloc,
+        totalStakeRaw,
+        expectedNet: asFiniteOrNull(rec.expectedNetLyx),
+        expectedRate: asFiniteOrNull(rec.expectedRate),
+        winProbability: asFiniteOrNull(rec.winProbability),
+        status,
+        killedRoom,
+        net,
+        settledAt,
+        txHashes: txs.map(t => t && t.hash).filter(Boolean).map(String),
+        txStatuses: txs.map(t => String(t && t.status || '')),
+        note: execStatus === 'partial' ? '部分成交，待本轮结算' : ''
+      };
+      realBets.set(roundId, next);
+      changed = true;
+    }
+    if (changed) saveRealBets();
+  }
+
+  async function refreshBotStatus() {
+    const now = Date.now();
+    if (now - botLastAttemptAt < 1500) return false;
+    botLastAttemptAt = now;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), BOT_STATUS_TIMEOUT_MS);
+    try {
+      const res = await fetch(BOT_STATUS_URL, { method: 'GET', cache: 'no-store', signal: controller.signal });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const payload = await res.json();
+      if (!payload || !payload.ok || !payload.state) throw new Error('invalid bot state');
+      botStatus.connected = true;
+      botStatus.error = null;
+      botStatus.lastFetchAt = Date.now();
+      botStatus.config = normalizeBotConfig(payload.config) || botStatus.config;
+      botStatus.state = payload.state;
+      applyBotConfigToInput();
+      mergeRealBetsFromBotState(payload.state);
+      saveBotMeta();
+      renderPaperPanel();
+      renderBetSignal();
+      return true;
+    } catch (err) {
+      botStatus.connected = false;
+      botStatus.error = err && err.name === 'AbortError' ? 'timeout' : (err && err.message ? err.message : 'unreachable');
+      renderPaperPanel();
+      return false;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async function resolveRealBets() {
+    if (botResolving) return;
+    botResolving = true;
+    let changed = false;
+    try {
+      const pending = Array.from(realBets.values())
+        .filter(rec => rec.source === 'real' && rec.status === 'pending' && rec.acceptedCount > 0 && rec.Araw.length === CONFIG.burns.length && rec.Craw)
+        .sort((a, b) => Number(a.roundId) - Number(b.roundId))
+        .slice(-8);
+      for (const rec of pending) {
+        try {
+          const round = await fetchBattleRoundById(BigInt(rec.roundId));
+          if (round.status === 4) {
+            rec.status = 'refunded';
+            rec.net = 0;
+            rec.killedRoom = null;
+            rec.settledAt = Date.now();
+            rec.note = '本轮退款';
+            changed = true;
+            continue;
+          }
+          if ((round.status === 3 || round.status === 5) &&
+              Number.isInteger(round.killedRoom) && round.killedRoom >= 0 && round.killedRoom < CONFIG.burns.length) {
+            const data = computeAllocationSignal(allocationRawFromRecord(rec), {
+              roomTotals: rec.Araw.map(v => BigInt(v)),
+              companionAmount: BigInt(rec.Craw)
+            });
+            const row = data.rows[round.killedRoom];
+            rec.killedRoom = round.killedRoom;
+            rec.net = row.net;
+            rec.status = row.net > 0 ? 'won' : (row.net < 0 ? 'lost' : 'draw');
+            rec.settledAt = Date.now();
+            changed = true;
+          }
+        } catch (_) { /* 下一个轮询重试 */ }
+      }
+    } finally {
+      botResolving = false;
+      if (changed) {
+        saveRealBets();
+        renderPaperPanel();
+      }
     }
   }
 
@@ -2370,6 +2836,72 @@
     return 'skip';
   }
 
+  function historyStrategyLabel(rec) {
+    if (rec.strategy === 'strategy2') {
+      const selection = rec.strategy2Selection || 'bestWin';
+      const label = selection === 'bestWin' ? 'bestWin' : selection === 'bestEV' ? 'bestEV' : 'fixed';
+      return '策略2 · ' + label + (rec.excludedRoom ? ' · 排除房' + rec.excludedRoom : '');
+    }
+    return '策略1 · 四房等额';
+  }
+
+  function historySelectedRoomsText(rec) {
+    if (Array.isArray(rec.allocations) && rec.allocations.length) {
+      return rec.allocations.map(item => '房' + (Number(item.roomIndex) + 1)).join('/');
+    }
+    return rec.strategy === 'strategy2' ? '动态三房' : '房1/2/3/4';
+  }
+
+  function historyStakeRaw(rec) {
+    if (rec.totalStakeRaw && /^\d+$/.test(String(rec.totalStakeRaw))) return BigInt(rec.totalStakeRaw);
+    if (Array.isArray(rec.allocations) && rec.allocations.length) {
+      return rec.allocations.reduce((sum, item) => sum + BigInt(item.amountRaw), 0n);
+    }
+    const x = BigInt(rec.xRaw || '0');
+    return x * BigInt(rec.strategy === 'strategy2' ? 3 : 4);
+  }
+
+  function historyResultLabel(rec) {
+    if (rec.status === 'won') return '胜';
+    if (rec.status === 'lost') return '负';
+    if (rec.status === 'draw') return '平';
+    if (rec.status === 'refunded') return '退款';
+    if (rec.status === 'failed') return '失败';
+    if (rec.status === 'pending') {
+      if (rec.source === 'real') {
+        if (rec.execStatus === 'sending') return '待确认';
+        if (rec.execStatus === 'partial') return '部分待结算';
+        return '待结算';
+      }
+      return '待结算';
+    }
+    if (rec.status === 'skipped') return '跳过';
+    return '--';
+  }
+
+  function historyResultClass(rec) {
+    if (rec.status === 'won') return 'win';
+    if (rec.status === 'lost' || rec.status === 'failed') return 'loss';
+    if (rec.status === 'pending') return 'pending';
+    if (rec.status === 'draw') return 'draw';
+    return 'skip';
+  }
+
+  function historyRecordsForDisplay() {
+    const all = [];
+    for (const rec of realBets.values()) all.push(rec);
+    for (const rec of paperBets.values()) all.push(rec);
+    const filtered = all.filter(rec => historyFilter === 'all' || historyFilter === rec.source);
+    filtered.sort((a, b) => {
+      const byTime = (b.startTime || 0) - (a.startTime || 0);
+      if (byTime) return byTime;
+      const byRound = Number(b.roundId) - Number(a.roundId);
+      if (byRound) return byRound;
+      return a.source === 'real' ? -1 : 1;
+    });
+    return filtered;
+  }
+
   function renderPaperPanel() {
     const tbody = $('paperBody');
     const table = $('paperTable');
@@ -2379,31 +2911,45 @@
     const status = $('paperStatus');
     if (!tbody || !table || !empty || !summary || !count || !status) return;
 
-    const records = Array.from(paperBets.values()).sort((a, b) =>
-      (b.startTime || 0) - (a.startTime || 0) || Number(b.roundId) - Number(a.roundId));
+    const records = historyRecordsForDisplay();
     count.textContent = records.length + ' 局';
+    const realRecords = records.filter(r => r.source === 'real');
+    const paperRecords = records.filter(r => r.source === 'paper');
+    const realWins = realRecords.filter(r => r.status === 'won').length;
+    const realLosses = realRecords.filter(r => r.status === 'lost').length;
+    const realPending = realRecords.filter(r => r.status === 'pending').length;
+    const realFailed = realRecords.filter(r => r.status === 'failed').length;
+    const realNet = realRecords.reduce((sum, r) => sum + (Number.isFinite(r.net) ? r.net : 0), 0);
+    const paperPlaced = paperRecords.filter(r => r.decision === 'bet').length;
+    const paperWins = paperRecords.filter(r => r.status === 'won').length;
+    const paperLosses = paperRecords.filter(r => r.status === 'lost').length;
+    const paperPending = paperRecords.filter(r => r.status === 'pending').length;
+    const paperSkipped = paperRecords.filter(r => r.status === 'skipped').length;
+    const paperNet = paperRecords.reduce((sum, r) => sum + (Number.isFinite(r.net) ? r.net : 0), 0);
 
-    const placed = records.filter(r => r.decision === 'bet').length;
-    const wins = records.filter(r => r.status === 'won').length;
-    const losses = records.filter(r => r.status === 'lost').length;
-    const pending = records.filter(r => r.status === 'pending').length;
-    const skipped = records.filter(r => r.status === 'skipped').length;
-    const refunded = records.filter(r => r.status === 'refunded').length;
-    const draws = records.filter(r => r.status === 'draw').length;
-    const settled = wins + losses;
-    const winRate = settled ? (wins / settled * 100).toFixed(2) + '%' : '--';
-    const totalNet = records.reduce((sum, r) => sum + (Number.isFinite(r.net) ? r.net : 0), 0);
-    summary.textContent = records.length
-      ? '已观察 ' + records.length + ' 局 · 模拟下注 ' + placed + ' 局 · 胜 ' + wins + ' / 负 ' + losses +
-        (draws ? ' / 平 ' + draws : '') + ' · 待结算 ' + pending + ' · 跳过 ' + skipped +
-        (refunded ? ' · 退款 ' + refunded : '') + ' · 胜率 ' + winRate +
-        ' · 累计净收益 ' + fmtSignedBet(totalNet, 4) + ' ' + CONFIG.tokenSymbol +
-        '（胜率=胜/(胜+负)）'
-      : '尚无模拟记录；每个合约轮次进入最后 10 秒时自动判断，E>0 则按当前 x 四房等额模拟下注，否则跳过。';
+    if (records.length) {
+      const parts = ['已显示 ' + records.length + ' 局'];
+      if (realRecords.length) {
+        parts.push('真实 ' + realRecords.length + ' 局（胜 ' + realWins + ' / 负 ' + realLosses +
+          (realPending ? ' / 待结算 ' + realPending : '') + (realFailed ? ' / 失败 ' + realFailed : '') +
+          '，净 ' + fmtSignedBet(realNet, 4) + ' ' + CONFIG.tokenSymbol + '）');
+      }
+      if (paperRecords.length) {
+        parts.push('模拟 ' + paperRecords.length + ' 局（下注 ' + paperPlaced + '，胜 ' + paperWins +
+          ' / 负 ' + paperLosses + (paperPending ? ' / 待结算 ' + paperPending : '') +
+          ' / 跳过 ' + paperSkipped + '，净 ' + fmtSignedBet(paperNet, 4) + ' ' + CONFIG.tokenSymbol + '）');
+      }
+      summary.textContent = parts.join(' · ');
+    } else {
+      summary.textContent = '暂无下注记录；真实记录来自本地机器人，模拟记录需要保持页面打开并在最后 10 秒采样。';
+    }
 
-    status.className = 'muted' + (paperStorageError ? ' err' : '');
-    status.textContent = paperStorageError || (paperSettings.enabled ? '自动模拟中' : '自动模拟已暂停');
-    status.title = paperStorageError || '仅模拟记录，不广播交易；每 250ms 检查最后 10 秒窗口';
+    const errText = paperStorageError || botStorageError;
+    status.className = 'muted' + (errText ? ' err' : '');
+    status.textContent = errText || ((botStatus.connected ? '机器人已连接' : '机器人未连接') +
+      ' · ' + (paperSettings.enabled ? '自动模拟中' : '自动模拟已暂停'));
+    status.title = errText || ('只读：机器人状态读取自 ' + BOT_STATUS_URL + '；页面不签名、不广播交易' +
+      (botStatus.error ? '；连接错误：' + botStatus.error : ''));
 
     if (!records.length) {
       table.style.display = 'none';
@@ -2417,9 +2963,16 @@
     const frag = document.createDocumentFragment();
     for (const rec of records) {
       const tr = document.createElement('tr');
-      tr.title = '合约轮次 #' + rec.roundId +
-        (rec.expectedRate !== null ? '；期望率 ' + fmtBetPct(rec.expectedRate) : '') +
+      tr.title = (rec.source === 'real' ? '真实下单' : '模拟记录') + ' · 合约轮次 #' + rec.roundId +
+        (rec.expectedRate !== null && rec.expectedRate !== undefined ? '；期望率 ' + fmtBetPct(rec.expectedRate) : '') +
         (rec.note ? '；' + rec.note : '');
+
+      const sourceTd = document.createElement('td');
+      const badge = document.createElement('span');
+      badge.className = 'source-badge ' + rec.source;
+      badge.textContent = rec.source === 'real' ? '真实' : '模拟';
+      sourceTd.appendChild(badge);
+      tr.appendChild(sourceTd);
 
       const roundTd = document.createElement('td');
       roundTd.className = 'mono muted';
@@ -2431,27 +2984,38 @@
       timeTd.textContent = rec.startTime ? fmtRoundRange(rec.startTime * 1000) : '--';
       tr.appendChild(timeTd);
 
+      const strategyTd = document.createElement('td');
+      const strategyMain = document.createElement('div');
+      strategyMain.textContent = historyStrategyLabel(rec);
+      const strategySub = document.createElement('div');
+      strategySub.className = 'strategy-sub';
+      strategySub.textContent = historySelectedRoomsText(rec);
+      strategyTd.appendChild(strategyMain);
+      strategyTd.appendChild(strategySub);
+      tr.appendChild(strategyTd);
+
       const decisionTd = document.createElement('td');
-      decisionTd.textContent = rec.decision === 'bet' ? '下注' : '跳过';
+      decisionTd.textContent = rec.source === 'real' ? '下单' : (rec.decision === 'bet' ? '下注' : '跳过');
       tr.appendChild(decisionTd);
 
-      const xTd = document.createElement('td');
-      xTd.className = 'num mono';
-      xTd.textContent = formatUnits(BigInt(rec.xRaw), 6);
-      tr.appendChild(xTd);
+      const stakeTd = document.createElement('td');
+      stakeTd.className = 'num mono';
+      stakeTd.textContent = formatUnits(historyStakeRaw(rec), 6);
+      stakeTd.title = '总投入；每房 x=' + formatUnits(BigInt(rec.xRaw || '0'), 6) + ' ' + CONFIG.tokenSymbol;
+      tr.appendChild(stakeTd);
 
       const resultTd = document.createElement('td');
-      resultTd.className = 'mono ' + paperResultClass(rec);
-      resultTd.textContent = paperResultLabel(rec);
+      resultTd.className = 'mono ' + historyResultClass(rec);
+      resultTd.textContent = historyResultLabel(rec);
       tr.appendChild(resultTd);
 
       const killedTd = document.createElement('td');
       killedTd.className = 'mono muted';
-      killedTd.textContent = rec.killedRoom !== null && rec.killedRoom >= 0 ? '房' + (rec.killedRoom + 1) : '--';
+      killedTd.textContent = rec.killedRoom !== null && rec.killedRoom !== undefined && rec.killedRoom >= 0 ? '房' + (rec.killedRoom + 1) : '--';
       tr.appendChild(killedTd);
 
       const netTd = document.createElement('td');
-      netTd.className = 'num mono ' + (Number.isFinite(rec.net) ? paperResultClass(rec) : 'muted');
+      netTd.className = 'num mono ' + (Number.isFinite(rec.net) ? historyResultClass(rec) : 'muted');
       netTd.textContent = Number.isFinite(rec.net) ? fmtSignedBet(rec.net, 4) : '--';
       tr.appendChild(netTd);
 
@@ -2461,6 +3025,25 @@
       evTd.title = Number.isFinite(rec.expectedRate) ? '期望率 ' + fmtBetPct(rec.expectedRate) : '';
       tr.appendChild(evTd);
 
+      const txTd = document.createElement('td');
+      txTd.className = 'mono muted';
+      if (rec.source === 'real') {
+        if (rec.txHashes && rec.txHashes.length) {
+          const a = document.createElement('a');
+          a.href = CONFIG.explorer.tx + rec.txHashes[0];
+          a.target = '_blank';
+          a.rel = 'noreferrer';
+          a.className = 'tx-link';
+          a.textContent = rec.acceptedCount + '/' + (rec.orderCount || rec.txHashes.length) + ' 已确认';
+          a.title = '交易哈希：\n' + rec.txHashes.join('\n');
+          txTd.appendChild(a);
+        } else {
+          txTd.textContent = rec.status === 'failed' ? '失败' : (rec.execStatus || '--');
+        }
+      } else {
+        txTd.textContent = '纸面';
+      }
+      tr.appendChild(txTd);
       frag.appendChild(tr);
     }
     tbody.appendChild(frag);
@@ -2646,6 +3229,21 @@
       renderPaperPanel();
       maybeAutoPaperDecisions();
     });
+    const filters = $('paperFilters');
+    if (filters) {
+      filters.addEventListener('click', event => {
+        const button = event.target.closest('[data-filter]');
+        if (!button) return;
+        const next = button.getAttribute('data-filter');
+        if (!['all', 'real', 'paper'].includes(next)) return;
+        historyFilter = next;
+        try { localStorage.setItem(HISTORY_FILTER_KEY, historyFilter); } catch (_) { /* ignore */ }
+        for (const item of filters.querySelectorAll('[data-filter]')) {
+          item.classList.toggle('active', item.getAttribute('data-filter') === historyFilter);
+        }
+        renderPaperPanel();
+      });
+    }
     $('applyRpc').addEventListener('click', applyRpcInput);
     $('resetRpc').addEventListener('click', resetRpcInput);
     $('enableSoundBtn').addEventListener('click', enableAlertSound);
@@ -2691,6 +3289,15 @@
     loadHistoryFromStorage();
     loadPaperSettings();
     loadPaperBetsFromStorage();
+    loadBotCache();
+    applyBotConfigToInput();
+    try {
+      const savedFilter = localStorage.getItem(HISTORY_FILTER_KEY);
+      if (['all', 'real', 'paper'].includes(savedFilter)) historyFilter = savedFilter;
+    } catch (_) { /* ignore */ }
+    for (const item of document.querySelectorAll('#paperFilters [data-filter]')) {
+      item.classList.toggle('active', item.getAttribute('data-filter') === historyFilter);
+    }
     buildCards();
     loadAlertSettings();
 
